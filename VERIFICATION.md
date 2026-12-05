@@ -12,9 +12,10 @@ Team 08 | Twelve Labs | Assignment 3 and 4
 | 4. PTQ | Verified | precision_comparison.csv, LLM_LOG.md and PTQ NPZs. All five runs used the same 120 held-out windows. Theoretical packed and stored bytes reported separately. |
 | 5. QAT | Verified | Executed notebook, ptq_vs_qat.png and model_qat2.npz. STE gradient check passed. QAT2 improved from 53/120 to 108/120. |
 | Export and reproducibility | Verified | host-verification.log and deployment folders. Exporter accepted all four models. A fresh notebook run reproduced all four NPZs byte for byte. Each deployment folder contains the exported header and sketch snapshot. |
-| 6. Demo and board deployment | Blocked | demo-build-attempt.log. Compiler startup failed with Illegal System DLL Relocation. USB device enumeration works but COM port open is denied in this session. Demo PONG/INFO, PSRAM, uploads, firmware checksums, and model JSONs pending. |
-| 7. Memory analysis | Pending board | Original board runner and analyze_board.py. Physical allocation, warm/cold min/mean/max, repeats and placement plot require serial results. |
-| 8. Kernel analysis | Pending board | Original board runner and analyze_board.py. Physical ANSI/SIMD/C latency, agreement and speed-up require serial results. Float supports plain C only. |
-| 9. Verdict | Pending board | Notebook and PDF show host accuracy and theoretical/actual payload sizes. Board verdict plot and recommended placement/kernel require physical measurements. |
-| Report and demo guide | Draft delivered | Team08_Report.pdf and DEMO.md. Includes 2 measured plots and Q1–Q13 with hardware questions marked pending. Team contributions deferred. |
+| 6. Demo and board deployment | Partially verified | Demo, float and PTQ8 succeeded in ordinary PowerShell. Float and PTQ8 each have verified uploads, INFO and two runs. PTQ2 and QAT2 hardware results pending. |
+| 7. Memory analysis | Float and PTQ8 measured | Original board runner and analyze_board.py. Physical allocation, warm/cold min/mean/max, repeats and placement plot are available for float and PTQ8. PTQ2 and QAT2 pending. |
+| 8. Kernel analysis | Float and PTQ8 measured | Original board runner and analyze_board.py. Physical ANSI/SIMD/C latency, agreement and speed-up are available for float and PTQ8. PTQ2 and QAT2 pending. Float supports plain C only. |
+| 9. Verdict | Partial | Notebook and figures include float and PTQ8 board results. Full comparison awaits PTQ2 and QAT2. |
+| Report and demo guide | Interim | PDF and notebook include available hardware measurements. Team contributions deferred. |
 | Submission | Manual and pending | Local Git repository initialized. GitHub push requires authorization, and the team must record and share the video and submit the Classroom form. |
+

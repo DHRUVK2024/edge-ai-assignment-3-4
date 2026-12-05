@@ -1,0 +1,10 @@
+board model: float (float32, 32-bit weights), 162,968 bytes of weights and biases
+OK kernel=c
+  kernel c    : accuracy 0.975 on 120 held-out windows
+  flash c     warm:    6457.1 us average (min 6454, max 6460)
+  flash c     cold:    6460.7 us average (min 6458, max 6464)
+  sram  c     warm:    2241.6 us average (min 2240, max 2245)
+  sram  c     cold:    2244.2 us average (min 2242, max 2248)
+  psram c     warm:    3971.3 us average (min 3967, max 3972)
+  psram c     cold:    3972.2 us average (min 3968, max 3973)
+saved results_float.json

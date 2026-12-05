@@ -142,9 +142,9 @@ if not hardware:
           [43, 340, 65])
 plot('placement.png', 450)
 answer('Q6. Why can plain C and Python agree?',
-       'Both multiply int8 codes and accumulate exactly in int32 when the sum fits. The conversion steps use the same float32 scaling, floor-based rounding and clipping. Float dot products can change in the low bits when evaluation order or fused operations differ. The comparison table records available class agreement.')
+       'For quantised models, both multiply int8 codes and accumulate exactly in int32 when the sum fits. The conversion steps use the same float32 scaling, floor-based rounding and clipping. Float dot products can change in the low bits when evaluation order or fused operations differ. The comparison table records available class agreement.')
 answer('Q7. Why can warm and cold runs differ?',
-       'The S3 data cache supports 32 or 64 KiB depending on configuration. The integer parameters occupy about 40 KiB, while the float parameters occupy about 159 KiB. Flash and PSRAM reads benefit from cache locality. The sketch reads a 256 KiB PSRAM buffer before each cold trial. Cache residency still depends on the full working set and access pattern.')
+       'The recorded ESP32-S3 build configures a 32 KiB data cache. The integer parameters occupy about 40 KiB, while the float parameters occupy about 159 KiB. Flash and PSRAM reads benefit from cache locality. The sketch reads a 256 KiB PSRAM buffer before each cold trial. Cache residency still depends on the full working set and access pattern.')
 answer('Q8. Which models fit in SRAM?',
        'Use INFO and PLACE to identify the largest contiguous block and any failed copy. Total free memory alone does not establish fit. A 2 MB model exceeds the S3 internal SRAM capacity and would need flash or PSRAM, with potential cache misses and external-memory traffic.')
 
@@ -166,15 +166,59 @@ table([['Model', 'Bits', 'Stored W+B', 'Packed W+B', 'Board verdict']] +
 plot('verdict.png', 450)
 answer('Q12. How would you pack 2-bit weights?',
        'Assign two-bit codes to minus one, zero and plus one. Put four codes in each byte. Inference could unpack a row with shifts and masks or use a kernel that reads packed weights directly. Unpacking adds instructions and possibly scratch memory, so benchmark the latency and energy effects.')
-best = max(metrics['models'], key=lambda model: metrics['models'][model]['accuracy'])
-answer('Q13. Which configuration would you ship?',
-       f'{best} has the highest host accuracy among the four exported models using the listed order to break ties. A deployment verdict requires two physical runs per model and an assessment of cold latency, accuracy, and memory fit. The hardware shortlist remains open if those measurements are pending.')
+if len(hardware) == len(metrics['models']):
+    # For a doorbell, optimise worst-case *mean cold* time across the two runs,
+    # with a one-window accuracy tolerance relative to the best tested kernel.
+    candidates = []
+    for name, primary in hardware.items():
+        repeat = json.loads((root / 'deployment' / name / 'repeat' / f'results_{name}.json').read_text())
+        cold_repeat = {(v['place'],v['kernel']): v for v in repeat['bench'] if v['cold']}
+        for v in primary['bench']:
+            key = (v['place'],v['kernel'])
+            if v['cold'] and key in cold_repeat:
+                correct = sum(a == b for a,b in zip(primary['answers'][v['kernel']],metrics['labels'],strict=True))
+                candidates.append((correct,max(v['avg_us'],cold_repeat[key]['avg_us']),name,*key))
+    highest = max(c[0] for c in candidates)
+    winner = min((c for c in candidates if c[0] >= highest - 1), key=lambda c:c[1])
+    correct, latency, name, place, kernel = winner
+    answer('Q13. Which configuration would you ship?',
+           f'For an intermittently used doorbell, choose {name} in {place} with kernel {kernel}. It got {correct}/120 correct. I allowed one fewer correct window than the best observed configuration ({highest}/120), then minimised the slower of the two mean cold latencies. The selected configuration took {latency:,.1f} microseconds by this measure. This one-window tolerance is a deployment judgement, not a course requirement.')
+    for name, data in hardware.items():
+        page('Measured timings  /  ' + name)
+        other=json.loads((root/'deployment'/name/'repeat'/f'results_{name}.json').read_text())
+        repeat={(v['place'],v['kernel'],v['cold']):v for v in other['bench']}
+        plain={(v['place'],v['cold']):v for v in data['bench'] if v['kernel']=='c'}
+        para('All times in microseconds. Primary min, average and max are individual trial statistics. Repeat is the second run average. Speed-up compares matching placement and cache state with plain C.')
+        rows=[['Place','Kernel','Cache','Min','Average','Max','Repeat','Speed-up']]
+        for v in data['bench']:
+            cache=v['cold']
+            key=(v['place'],v['kernel'],cache)
+            rows.append([v['place'],v['kernel'],'Cold' if cache else 'Warm',v['min_us'],f"{v['avg_us']:.1f}",v['max_us'],f"{repeat[key]['avg_us']:.1f}" if key in repeat else 'Missing',f"{plain[(v['place'],cache)]['avg_us']/v['avg_us']:.2f}x"])
+        table(rows,[54,49,44,49,58,50,58,58])
+        changes=[(abs(repeat[(v['place'],v['kernel'],v['cold'])]['avg_us']-v['avg_us']), v) for v in data['bench'] if (v['place'],v['kernel'],v['cold']) in repeat]
+        if changes:
+            largest, v=max(changes,key=lambda item:item[0])
+            para(f"The largest primary-to-repeat change in mean latency was {largest:.1f} microseconds for {v['place']} / {v['kernel']} / {'cold' if v['cold'] else 'warm'}.")
+        differences=[]
+        for v in data['bench']:
+            if v['kernel']=='c' and v['cold'] and (v['place'],0) in plain:
+                delta=v['avg_us']-plain[(v['place'],0)]['avg_us']
+                differences.append(f"{v['place']} {delta:+.1f}")
+        para('Cold minus warm mean latency, plain C (microseconds): ' + ', '.join(differences) + '.')
+        info=data['info']
+        para(f"INFO reported {info['sram_free']:,} internal SRAM bytes free and a largest block of {info['sram_largest']:,} bytes. Weights and biases used {info['model_bytes']:,} bytes. Placements with valid timings: {', '.join(sorted(set(v['place'] for v in data['bench'])))}.")
+        for placement, error in data['place_errors'].items(): para(f'{placement}: {error}')
+        for kernel, answers in data['answers'].items():
+            same=sum(a==b for a,b in zip(answers,data['answers']['c'],strict=True))
+            para(f'{kernel} agreed with plain C on {same}/120 held-out classifications.')
+else:
+    para('The four primary and repeat board runs are required for the deployment decision.')
 
 page('Reproducibility and references')
 para('Environment: Windows and Python 3.11.9. See requirements.txt for recorded Python packages. The Arduino installation exposed CLI 1.5.1, Espressif core 3.3.12, and ESP-NN headers. Target configuration is ESP32-S3 Dev Module, native USB CDC, 16 MB flash and OPI PSRAM.')
 para('The supplied board runner sends 120 held-out windows per kernel. Each supported placement and kernel uses 200 warm and 100 cold runs. Demo measurements remain separate. The repeat preserves firmware, model hashes and raw measurements alongside the primary run.')
 para('The LLM predicted high 8-bit PTQ fidelity, the largest loss at 2 bits, lower cache sensitivity for SRAM, and faster SIMD hidden layers. Compare the forecast to the recorded held-out table and hardware evidence when available. LLM_LOG.md records the actual interaction and observed problems.')
-para('The measured host experiment isolates the effect of quantisation on this synthetic six-gesture dataset. The firmware and board benchmark establish the separate deployment trade-offs once measured.')
+para('The measured host experiment isolates the effect of quantisation on this synthetic six-gesture dataset. The accompanying timing tables quantify the deployment trade-offs for these held-out windows and this board.')
 for ref in [
     'Assignment starter kit. README.md, doorbell_gesture.ipynb, team_motion.py, mlp.h and run_on_board.py.',
     'Espressif. ESP32-S3 Series Datasheet. https://documentation.espressif.com/esp32_s3_datasheet_en.pdf',
@@ -239,3 +283,4 @@ for cell in nb['cells']:
 doc = SimpleDocTemplate(str(root / 'Team08_Report.pdf'), pagesize=(595.28, 841.89),
                         topMargin=46, bottomMargin=52, leftMargin=48, rightMargin=48)
 doc.build(story, onFirstPage=footer, onLaterPages=footer)
+

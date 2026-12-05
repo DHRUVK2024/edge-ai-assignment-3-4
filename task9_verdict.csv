@@ -1,0 +1,13 @@
+model,bits,placement,kernel,accuracy,stored_bytes,theoretical_weight_packed_bytes_plus_bias,warm_us,cold_us,cold_status,speedup_vs_c,status
+float,32,flash,c,0.975,162968,162968,6456.98,6460.6,Measured,1.0,Measured
+float,32,sram,c,0.975,162968,162968,2241.61,2244.14,Measured,1.0,Measured
+float,32,psram,c,0.975,162968,162968,3971.36,3972.32,Measured,1.0,Measured
+ptq8,8,flash,c,0.9583,41048,41048,3887.52,3891.56,Measured,1.0,Measured
+ptq8,8,flash,ansi,0.9667,41048,41048,2868.01,2871.77,Measured,1.3554764453401487,Measured
+ptq8,8,flash,simd,0.9667,41048,41048,2086.08,2102.49,Measured,1.8635526921306949,Measured
+ptq8,8,sram,c,0.9583,41048,41048,3266.49,3269.53,Measured,1.0,Measured
+ptq8,8,sram,ansi,0.9667,41048,41048,2244.49,2246.99,Measured,1.4553372926589114,Measured
+ptq8,8,sram,simd,0.9667,41048,41048,638.12,640.45,Measured,5.118927474456215,Measured
+ptq8,8,psram,c,0.9583,41048,41048,3709.95,3712.02,Measured,1.0,Measured
+ptq8,8,psram,ansi,0.9667,41048,41048,2687.4,2688.3,Measured,1.380497878990846,Measured
+ptq8,8,psram,simd,0.9667,41048,41048,1271.45,1273.91,Measured,2.917889024342286,Measured
