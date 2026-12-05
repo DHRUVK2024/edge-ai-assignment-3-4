@@ -1,0 +1,7 @@
+*.pdf binary
+*.png binary
+*.npz binary
+*.bin binary
+*.elf binary
+*.ino -text
+*.h -text
