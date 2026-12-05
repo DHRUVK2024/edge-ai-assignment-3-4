@@ -82,8 +82,15 @@ class Board:
         out = []
         for i, w in enumerate(windows):
             w = np.asarray(w, dtype="<i2")
-            self.s.write(frame("D", i, w.tobytes()))
+            packet = frame("D", i, w.tobytes())
+            # Pace native USB CDC writes so the board can drain its 256-byte RX queue.
+            for offset in range(0, len(packet), 64):
+                self.s.write(packet[offset:offset + 64])
+                if offset + 64 < len(packet):
+                    time.sleep(0.002)
             kind, seq, p = self._read_frame()
+            if kind == "S":
+                raise IOError(f"stream ended before prediction {i}: {p.decode(errors='replace')}")
             if kind != "P" or seq != i: raise IOError(f"expected prediction {i}, got {kind} {seq}")
             us, cls, n = struct.unpack("<IBB", p[4:10])
             out.append(dict(cls=cls, us=us, scores=list(struct.unpack(f"<{n}f", p[10:10 + 4 * n]))))
