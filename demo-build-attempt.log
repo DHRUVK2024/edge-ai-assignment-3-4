@@ -1,0 +1,5 @@
+Used platform Version Path
+esp32:esp32   3.3.12  C:\Users\dhruv\AppData\Local\Arduino15\packages\esp32\hardware\esp32\3.3.12
+Error during build: fork/exec C:\Users\dhruv\AppData\Local\Arduino15\packages\esp32\tools\esp-x32\2601/bin/xtensa-esp32s3-elf-g++.exe: {Illegal System DLL Relocation}
+The system DLL %hs was relocated in memory. The application will not run properly.
+The relocation occurred because the DLL %hs occupied an address range reserved for Windows system DLLs. The vendor supplying the DLL should be contacted for a new DLL.

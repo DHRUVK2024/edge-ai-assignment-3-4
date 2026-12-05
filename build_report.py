@@ -1,0 +1,241 @@
+import ast
+import csv
+import json
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import (Image, PageBreak, Paragraph, Preformatted, SimpleDocTemplate,
+                                Spacer, Table, TableStyle)
+
+root = Path(__file__).resolve().parent
+metrics = json.loads((root / 'host_metrics.json').read_text())
+style = getSampleStyleSheet()
+navy = colors.HexColor('#172F46')
+teal = colors.HexColor('#007B78')
+style['Title'].textColor = navy
+style['Title'].fontSize = 32
+style['Title'].leading = 35
+style['Title'].alignment = TA_LEFT
+for name in ('Heading1', 'Heading2'):
+    style[name].textColor = teal
+style['BodyText'].leading = 15
+style['BodyText'].fontSize = 10
+story = []
+
+def para(text, kind='BodyText'):
+    story.append(Paragraph(escape(str(text)), style[kind]))
+
+def section(title):
+    para(title, 'Heading1')
+
+def answer(title, text):
+    para(title, 'Heading2')
+    para(text)
+
+def table(rows, widths):
+    grid = Table(rows, colWidths=widths, repeatRows=1, hAlign='LEFT')
+    grid.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), navy),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+        ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('TOPPADDING', (0, 0), (-1, -1), 6),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#E8F3F4'), colors.white]),
+    ]))
+    story.append(grid)
+
+def plot(name, width):
+    source = root / name
+    if source.is_file():
+        image = Image(str(source))
+        image.drawHeight *= width / image.drawWidth
+        image.drawWidth = width
+        image.hAlign = 'LEFT'
+        story.append(image)
+
+def page(title):
+    story.append(PageBreak())
+    section(title)
+
+def pct(value):
+    return f'{float(value):.1%}'
+
+story.append(Spacer(1, 105))
+para('AI255TBD EDGE AI  /  ASSIGNMENTS 3 AND 4', 'Heading2')
+para('The Doorbell That Reads Your Hand', 'Title')
+para('Team 08  /  Twelve Labs', 'Heading1')
+para('Aarush Luthra  |  Abhinav Vats  |  Dhruv Kumar  |  Manas Singh Rajput')
+story.append(Spacer(1, 26))
+para('Synthetic motion classification and a controlled ESP32-S3 inference benchmark.')
+if not all((root / f'results_{name}.json').exists() for name in metrics['models']):
+    para('Host experiments complete. Hardware measurements pending.', 'Heading2')
+para('Contribution breakdown deferred at the team’s request.')
+
+page('Tasks 1–2  /  Sensor and float baseline')
+para('The doorbell maps idle, wave, circle, shake, knock and tilt to waiting, ring, message, urgent, knock-knock and do-not-disturb. The goal is to follow one model from float training to integer inference and measure the effect of memory and kernels on the same board.')
+para('Six axes at 50 Hz produce a 100 × 6 window. The synthetic data is transported as little-endian int16 with a CRC-protected frame. The embedded runtime normalises each channel and passes a flattened window through a 600 to 64 to 32 to 6 MLP. Hidden layers use ReLU. The largest score selects the class.')
+para('The generator produced 600 training windows, 100 per gesture, and 120 held-out windows, 20 per gesture. The notebook verified shape, dtype, balance and byte-for-byte generator reproducibility. Normalisation used only training windows.')
+plot('gestures.png', 490)
+answer('Q1. What distinguishes the gestures?',
+       'Idle has small accelerometer and gyro variations around their baselines. A wave shows a rhythmic acceleration and a strong angular oscillation. A circle has smoother paired oscillations across axes. A shake has rapid repeated movements in both sensors. A knock has discrete acceleration spikes and short gyro rebounds. A tilt shows a slow transfer of gravity across acceleration axes, with a gyro pulse during the turn. Gravity keeps the stationary accelerometer magnitude near 1 g.')
+para(f"The float baseline trained with Adam for 60 epochs, learning rate 0.001, batch size 32, Team 08 seeds and dropout 0.3. It achieved {pct(metrics['float_accuracy'])} on 120 held-out windows. The model has {metrics['parameters']:,} parameters and {metrics['float_bytes']:,} weight-and-bias bytes.")
+
+page('Tasks 3–5  /  PTQ and QAT')
+para('Calibration measures the input and post-ReLU maxima from 300 deterministic training windows. Activations remain int8 across the precision sweep. QAT begins from the float checkpoint and fine-tunes for 15 epochs per precision at learning rate 0.0003.')
+with (root / 'precision_comparison.csv').open() as source:
+    precision = list(csv.DictReader(source))
+table([['Bits', 'PTQ', 'QAT', 'Packed W', 'Packed W+B', 'Stored W+B']] +
+      [[r['weight_bits'], pct(r['ptq_accuracy']), pct(r['qat_accuracy']),
+        r['packed_weight_bytes'], r['packed_with_32bit_bias_bytes'],
+        r['stored_weight_bias_bytes']] for r in precision], [45, 56, 56, 78, 86, 92])
+plot('ptq_vs_qat.png', 325)
+answer('Q2. What do scale and zero point mean?',
+       'Scale is the real step size. Zero point is the integer code for real zero. Symmetric weights use an equal positive and negative range around zero. ReLU outputs are nonnegative, so an asymmetric signed encoding could map zero to the lowest code and use almost twice as many activation levels.')
+answer('Q3. Why bias in int32 product units?',
+       'Integer weights and activations each represent real values using their scales. Their product therefore uses the product of those scales. Bias must be converted to the same units before it is added. Int32 accommodates sums of hundreds of products and biases.')
+worst = min(precision, key=lambda row: float(row['ptq_accuracy']))
+two = precision[-1]
+answer('Q4. Where did PTQ lose accuracy?',
+       f"The lowest observed PTQ accuracy was {pct(worst['ptq_accuracy'])} at {worst['weight_bits']} bits. At 2 bits each matrix uses codes from [-1, 0, 1]. Large weights set the scale and many small weights round to zero.")
+answer('Q5. What does QAT recover?',
+       f"At 2 bits PTQ achieved {pct(two['ptq_accuracy'])} and QAT achieved {pct(two['qat_accuracy'])}. The forward pass sees the rounded weight. The detached difference contributes zero derivative, so the derivative of the input term is one. Fine-tuning can adapt weights to the coarse grid. Each precision has its own measured outcome.")
+
+page('Implementation  /  The four TODOs')
+for name, explanation in [
+    ('1 · quantise_tensor', 'Compute the symmetric positive bound from the bit count. Take the tensor’s largest absolute weight and divide by that bound. Use a positive fallback step for an all-zero tensor. Divide weights by the float32 step, round with floor(x + 0.5), clip to the signed range and cast to int8. Return the codes and scale.'),
+    ('2a · calibrate', 'Start with the selected training inputs. At each layer, record the maximum magnitude entering it. For hidden layers, multiply by the transposed weight matrix, add bias and apply ReLU before recording the next layer’s range. Return one maximum per layer.'),
+    ('2b · quantise', 'Iterate through paired layers and calibrated ranges. Quantise the weight matrix. Divide its input range by 127 with a positive fallback for an all-zero range. Divide every float bias by the input-scale and weight-scale product. Round to the nearest code using floor(x + 0.5). Check the int32 bounds, cast and store all layer fields.'),
+    ('3 · int_forward', 'Start with int8 input. Cast both operands to int32 before multiplying to avoid int8 overflow, then add the int32 bias. The final layer multiplies int32 scores by the float32 output scale. In a hidden layer, divide the current product scale by the next input scale and cast to float32 as the exporter does. Multiply float32 accumulators by that factor, add 0.5, floor, clamp to [0, 127] and write int8 activations.'),
+    ('4 · fake_quant', 'Compute the positive code bound and detach the observed maximum. Choose a positive scale, using one when the maximum is zero. Divide by the scale, round, clip and multiply back into floating-point units. Add the detached correction to the original input so the forward value follows the grid and the gradient follows the identity.'),
+]:
+    answer(name, explanation)
+para('Validation covered int8 range, dtype, int32 bias units and accumulation, negative ties, signed clipping, zero weights and the straight-through gradient. The saved models were reopened and scored on all 120 held-out windows. An independent notebook run reproduced all four NPZ files byte for byte, and the original exporter validated each model successfully.')
+
+page('Tasks 6–8  /  Board measurements')
+hardware = {name: json.loads((root / f'results_{name}.json').read_text()) for name in metrics['models']
+            if (root / f'results_{name}.json').is_file()}
+rows = [['Model', 'Host', 'C', 'ANSI', 'SIMD', 'C agreement']]
+for name, model in metrics['models'].items():
+    data = hardware.get(name)
+    if data:
+        from operator import eq
+        aa = data['accuracy']
+        scores = [pct(aa[k]) if k in aa else 'Unsupported' for k in ('c', 'ansi', 'simd')]
+        agree = f"{sum(map(eq, data['answers']['c'], model['predictions']))}/120"
+    else:
+        scores = ['Pending', 'Unsupported' if name == 'float' else 'Pending',
+                  'Unsupported' if name == 'float' else 'Pending']
+        agree = 'Pending'
+    rows.append([name, pct(model['accuracy']), *scores, agree])
+table(rows, [70, 59, 59, 78, 78, 91])
+if not hardware:
+    para('Hardware measurements are pending. Windows enumerated an Espressif USB serial device but denied opening its port in the managed shell. The installed Xtensa compiler failed to start with Illegal System DLL Relocation. No serial predictions or latency values were available for this report.')
+    table([['Task', 'Required evidence', 'Status'],
+           ['7', 'Flash, internal SRAM, PSRAM, warm and cold min/mean/max', 'Pending'],
+           ['8', 'Same-placement C, ANSI and SIMD latency and agreement', 'Pending']],
+          [43, 340, 65])
+plot('placement.png', 450)
+answer('Q6. Why can plain C and Python agree?',
+       'Both multiply int8 codes and accumulate exactly in int32 when the sum fits. The conversion steps use the same float32 scaling, floor-based rounding and clipping. Float dot products can change in the low bits when evaluation order or fused operations differ. The comparison table records available class agreement.')
+answer('Q7. Why can warm and cold runs differ?',
+       'The S3 data cache supports 32 or 64 KiB depending on configuration. The integer parameters occupy about 40 KiB, while the float parameters occupy about 159 KiB. Flash and PSRAM reads benefit from cache locality. The sketch reads a 256 KiB PSRAM buffer before each cold trial. Cache residency still depends on the full working set and access pattern.')
+answer('Q8. Which models fit in SRAM?',
+       'Use INFO and PLACE to identify the largest contiguous block and any failed copy. Total free memory alone does not establish fit. A 2 MB model exceeds the S3 internal SRAM capacity and would need flash or PSRAM, with potential cache misses and external-memory traffic.')
+
+page('Tasks 8–9  /  Kernels and deployment verdict')
+answer('Q9. How much faster are ANSI and SIMD?',
+       'Use mean warm C latency divided by mean warm ANSI or SIMD latency from the same placement. The S3 vector path processes multiple low-width inner-product elements per instruction. Input normalisation and the final layer are shared with the C path, which limits end-to-end speed-up.')
+answer('Q10. Why can ESP-NN disagree?',
+       'ESP-NN approximates the floating requantisation factor with an integer multiplier and shift. Intermediate rounding can change a hidden output by a code near a boundary. Near-equal final scores can then swap order. Whether 2-bit models disagree more often must be checked in the observed predictions.')
+answer('Q11. Why only plain C for float?',
+       'These ESP-NN entry points take int8 inputs and weights, int32 biases and fixed-point requantisation constants. The float path uses a different arithmetic and representation.')
+table([['Model', 'Bits', 'Stored W+B', 'Packed W+B', 'Board verdict']] +
+      [[name, bits, stored, packed, 'See notebook' if name in hardware else 'Pending']
+       for name, bits, stored, packed in (
+           ('float', 32, metrics['float_bytes'], metrics['float_bytes']),
+           ('ptq8', 8, precision[0]['stored_weight_bias_bytes'], precision[0]['packed_with_32bit_bias_bytes']),
+           ('ptq2', 2, two['stored_weight_bias_bytes'], two['packed_with_32bit_bias_bytes']),
+           ('qat2', 2, two['stored_weight_bias_bytes'], two['packed_with_32bit_bias_bytes']))],
+      [83, 54, 96, 96, 120])
+plot('verdict.png', 450)
+answer('Q12. How would you pack 2-bit weights?',
+       'Assign two-bit codes to minus one, zero and plus one. Put four codes in each byte. Inference could unpack a row with shifts and masks or use a kernel that reads packed weights directly. Unpacking adds instructions and possibly scratch memory, so benchmark the latency and energy effects.')
+best = max(metrics['models'], key=lambda model: metrics['models'][model]['accuracy'])
+answer('Q13. Which configuration would you ship?',
+       f'{best} has the highest host accuracy among the four exported models using the listed order to break ties. A deployment verdict requires two physical runs per model and an assessment of cold latency, accuracy, and memory fit. The hardware shortlist remains open if those measurements are pending.')
+
+page('Reproducibility and references')
+para('Environment: Windows and Python 3.11.9. See requirements.txt for recorded Python packages. The Arduino installation exposed CLI 1.5.1, Espressif core 3.3.12, and ESP-NN headers. Target configuration is ESP32-S3 Dev Module, native USB CDC, 16 MB flash and OPI PSRAM.')
+para('The supplied board runner sends 120 held-out windows per kernel. Each supported placement and kernel uses 200 warm and 100 cold runs. Demo measurements remain separate. The repeat preserves firmware, model hashes and raw measurements alongside the primary run.')
+para('The LLM predicted high 8-bit PTQ fidelity, the largest loss at 2 bits, lower cache sensitivity for SRAM, and faster SIMD hidden layers. Compare the forecast to the recorded held-out table and hardware evidence when available. LLM_LOG.md records the actual interaction and observed problems.')
+para('The measured host experiment isolates the effect of quantisation on this synthetic six-gesture dataset. The firmware and board benchmark establish the separate deployment trade-offs once measured.')
+for ref in [
+    'Assignment starter kit. README.md, doorbell_gesture.ipynb, team_motion.py, mlp.h and run_on_board.py.',
+    'Espressif. ESP32-S3 Series Datasheet. https://documentation.espressif.com/esp32_s3_datasheet_en.pdf',
+    'Espressif. ESP-NN. https://github.com/espressif/esp-nn',
+    'Espressif. Arduino-ESP32 installation. https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html',
+]:
+    para(ref)
+
+def footer(canvas, doc):
+    canvas.setFillColor(teal)
+    canvas.rect(48, 38, 497, 0.8, stroke=0, fill=1)
+    canvas.setFont('Helvetica', 9)
+    canvas.setFillColor(navy)
+    canvas.drawString(48, 23, 'TEAM 08  /  THE DOORBELL THAT READS YOUR HAND')
+    canvas.drawRightString(546, 23, str(doc.page))
+
+explanations = {
+    'quantise_tensor': ['Define the symmetric positive bound.', 'Measure the largest absolute weight.',
+                        'Convert the maximum to a scale. All zeros use a positive fallback.',
+                        'Move onto the integer grid with the runtime rounding rule.',
+                        'Clip, convert to int8, and return the scale.'],
+    'calibrate': ['Prepare the list of measured ranges.', 'Begin with the training calibration inputs.',
+                  'Walk the layers in runtime order.', 'Record the largest absolute layer input.',
+                  'Only hidden layers feed another layer.', 'Run the float dense layer and ReLU.',
+                  'Return the maxima in layer order.'],
+    'quantise': ['Prepare the collection of layer dictionaries.', 'Pair each layer with its input maximum.',
+                 'Quantise weights and retain their scale.', 'Map the activation maximum to code 127.',
+                 'Express the biases in units of the accumulator.', 'Round biases onto the accumulator grid.',
+                 'Read the int32 bounds.', 'Detect overflow before conversion.',
+                 'Report an out-of-range bias.', 'Store weights and scales.',
+                 'Cast and store the int32 bias.', 'Return all quantised layers.'],
+    'int_forward': ['Start with the already quantised inputs.', 'Visit the layers in order.',
+                    'Widen both operands before multiplication and add the int32 bias.',
+                    'Compute the real value of one accumulator unit.', 'Identify the output layer.',
+                    'Convert final integer accumulators into float32 scores.',
+                    'Convert between consecutive layer scales.', 'Multiply accumulators by the float32 factor.',
+                    'Round in the same way as the C loop.', 'Apply ReLU and clip to the positive int8 range.'],
+    'fake_quant': ['Compute the positive bound.', 'Convert and detach the maximum in the input dtype.',
+                   'Build a positive scale for normal and zero-valued inputs.',
+                   'Round to the nearest grid code.', 'Clip codes and reconstruct the quantised float.',
+                   'Use the quantised value in forward and the identity gradient in backward.'],
+}
+nb = json.loads((root / 'doorbell_gesture.ipynb').read_text(encoding='utf-8'))
+for cell in nb['cells']:
+    if cell['cell_type'] != 'code':
+        continue
+    source = ''.join(cell['source'])
+    for node in ast.parse(source).body:
+        if not isinstance(node, ast.FunctionDef) or node.name not in explanations:
+            continue
+        page('Source appendix  /  ' + node.name)
+        lines = source.splitlines()[node.body[1].lineno - 1:node.end_lineno]
+        assert len(lines) == len(explanations[node.name])
+        code_style = style['Code'].clone('AppendixCode')
+        code_style.fontSize = 7.5
+        code_style.leading = 10
+        para('Implementation body from the executed notebook, excluding the template docstring.')
+        story.append(Preformatted('\n'.join(f'{i+1:02d}  {line}' for i, line in enumerate(lines)), code_style))
+        for i, explanation in enumerate(explanations[node.name], 1):
+            para(f'{i:02d}  {explanation}')
+
+doc = SimpleDocTemplate(str(root / 'Team08_Report.pdf'), pagesize=(595.28, 841.89),
+                        topMargin=46, bottomMargin=52, leftMargin=48, rightMargin=48)
+doc.build(story, onFirstPage=footer, onLaterPages=footer)

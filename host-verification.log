@@ -1,0 +1,16 @@
+wrote C:\Users\dhruv\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{543db2ea-1281-41f8-8622-cdfeb3b47c02}\Temp\tmpv19pyyrd\float.h: model 'float', float32, layers 600 -> 64 -> 32 -> 6, 40,742 parameters
+now upload doorbell_gesture/doorbell_gesture.ino, then run run_on_board.py
+float: independent execution reproduced every array and the NPZ bytes
+model_float.npz SHA256 8af9ea2248149f548260f6d53da8523a12f3b55220788285ffa65920352a9bd0
+wrote C:\Users\dhruv\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{543db2ea-1281-41f8-8622-cdfeb3b47c02}\Temp\tmpv19pyyrd\ptq8.h: model 'ptq8', int8 storage, 8-bit weights, layers 600 -> 64 -> 32 -> 6, 40,742 parameters
+now upload doorbell_gesture/doorbell_gesture.ino, then run run_on_board.py
+ptq8: independent execution reproduced every array and the NPZ bytes
+model_ptq8.npz SHA256 f693d8331f8e9e582417305a1ab7d8e9674c42e89fadab7fd262f6daea3fdf4f
+wrote C:\Users\dhruv\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{543db2ea-1281-41f8-8622-cdfeb3b47c02}\Temp\tmpv19pyyrd\ptq2.h: model 'ptq2', int8 storage, 2-bit weights, layers 600 -> 64 -> 32 -> 6, 40,742 parameters
+now upload doorbell_gesture/doorbell_gesture.ino, then run run_on_board.py
+ptq2: independent execution reproduced every array and the NPZ bytes
+model_ptq2.npz SHA256 968bf1fd7b816501a03e33e38c5800d4a15793ee4cd042698954b97b23181d8b
+wrote C:\Users\dhruv\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{543db2ea-1281-41f8-8622-cdfeb3b47c02}\Temp\tmpv19pyyrd\qat2.h: model 'qat2', int8 storage, 2-bit weights, layers 600 -> 64 -> 32 -> 6, 40,742 parameters
+now upload doorbell_gesture/doorbell_gesture.ino, then run run_on_board.py
+qat2: independent execution reproduced every array and the NPZ bytes
+model_qat2.npz SHA256 840d3e40c92d79d63424f89d3c7dfe15d140d130230ef4f256edbac74f4da869

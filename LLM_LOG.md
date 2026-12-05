@@ -1,0 +1,14 @@
+# LLM interaction log
+
+The Team 08 request asked for forecasts before the PTQ and hardware experiments, and for an explanation of the straight-through estimator.
+
+- PTQ forecast, recorded before execution: 8-bit PTQ should stay close to the float baseline. The greatest loss is expected at 2 bits because the weights only have three representable levels.
+- Hardware forecast, recorded before execution: internal SRAM should be less sensitive to cache state. Cold flash and PSRAM should pay more for cache misses. SIMD should accelerate the quantised hidden layers. Input normalisation and the final layer will limit whole-model speed-up.
+- STE explanation: the forward value of x + (q - x).detach() is q, up to float arithmetic. Autograd treats the detached term as a constant, so the derivative with respect to x is one.
+
+## Observed troubleshooting
+
+- Arduino CLI initially searched a sandbox-local Arduino15 directory and listed no platforms. Pointing its data directory to the existing Arduino15 installation revealed Espressif core 3.3.12 and the S3 board options.
+- The demo compile then reached the Xtensa toolchain. Both the target compiler wrapper and generic compiler failed at process startup with Windows “Illegal System DLL Relocation.” The demo build attempt is in demo-build-attempt.log.
+- Windows enumerated a native Espressif USB device. The normal 921600-baud protocol attempt failed at port open with Windows access denied. A repeat after the team closed serial applications and reconnected USB reproduced the failure. A verification attempt in ordinary PowerShell was requested.
+- Initial dependency resolution failed under restricted network access. The user enabled network access and the CPU PyTorch wheel downloaded from the PyTorch repository.
