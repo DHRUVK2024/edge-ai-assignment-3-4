@@ -1,21 +1,18 @@
-# Final verification
-
-Team 08 | Twelve Labs | Assignment 3 and 4
+# Team 08 final verification
 
 | Requirement | Status | Evidence and test result |
-| --- | --- | --- |
-| Starter inventory and Team 08 | Verified | README.md and TEAMS.csv. All nine expected starter files were supplied. The source README was named README (8).md. |
-| Environment | Host verified | Python 3.11.9, CPU PyTorch 2.15.0, requirements.txt. The workspace venv provides PyTorch and used compatible preinstalled Jupyter, NumPy, Matplotlib and PySerial packages for the recorded run. Arduino CLI 1.5.1 and Espressif core 3.3.12 were identified, along with ESP-NN declarations and library. Firmware compatibility remains unverified by build. |
-| 1. Sensor | Verified | Executed notebook and gestures.png. 600 training and 120 test int16 windows, 100 samples each, 6 axes, 50 Hz. Both splits balanced and regenerated identically. |
-| 2. Float | Verified | model_float.npz and host_metrics.json. 117/120 correct, 40,742 parameters, 162,968 weight-and-bias bytes. Reloaded scores match exactly. |
-| 3. Quantiser | Verified on host | Executed notebook. Original checks and added rounding, clipping, scales, bias, and accumulator checks passed. PTQ8 agrees with float on 118/120 cases. Physical C comparison pending. |
-| 4. PTQ | Verified | precision_comparison.csv, LLM_LOG.md and PTQ NPZs. All five runs used the same 120 held-out windows. Theoretical packed and stored bytes reported separately. |
-| 5. QAT | Verified | Executed notebook, ptq_vs_qat.png and model_qat2.npz. STE gradient check passed. QAT2 improved from 53/120 to 108/120. |
-| Export and reproducibility | Verified | host-verification.log and deployment folders. Exporter accepted all four models. A fresh notebook run reproduced all four NPZs byte for byte. Each deployment folder contains the exported header and sketch snapshot. |
-| 6. Demo and board deployment | Partially verified | Demo, float and PTQ8 succeeded in ordinary PowerShell. Float and PTQ8 each have verified uploads, INFO and two runs. PTQ2 and QAT2 hardware results pending. |
-| 7. Memory analysis | Float and PTQ8 measured | Original board runner and analyze_board.py. Physical allocation, warm/cold min/mean/max, repeats and placement plot are available for float and PTQ8. PTQ2 and QAT2 pending. |
-| 8. Kernel analysis | Float and PTQ8 measured | Original board runner and analyze_board.py. Physical ANSI/SIMD/C latency, agreement and speed-up are available for float and PTQ8. PTQ2 and QAT2 pending. Float supports plain C only. |
-| 9. Verdict | Partial | Notebook and figures include float and PTQ8 board results. Full comparison awaits PTQ2 and QAT2. |
-| Report and demo guide | Interim | PDF and notebook include available hardware measurements. Team contributions deferred. |
-| Submission | Manual and pending | Local Git repository initialized. GitHub push requires authorization, and the team must record and share the video and submit the Classroom form. |
-
+|---|---|---|
+| Team and starter files | Verified | TEAMS.csv identifies Twelve Labs. The supplied README (8).md is preserved as README.md. |
+| Environment and demo | Verified | Python package versions in requirements.txt. Espressif core 3.3.12 with bundled ESP-NN, CLI 1.5.1 and ESP32-S3 with 16 MB flash and 8 MB OPI PSRAM. demo-check/results_demo.json contains all 18 configurations. |
+| Task 1, sensor data | Verified | Executed notebook and gestures.png. Both splits regenerated identically, 600 train and 120 test int16 windows, balanced across six gestures. |
+| Task 2, float | Verified | model_float.npz and host_metrics.json. Held-out accuracy 117/120. Four-byte parameters use 162,968 bytes. |
+| Task 3, quantisation | Verified | Notebook checks for int32 accumulation, scales, bias, rounding, clipping and class predictions. PTQ8 agreed with float on 118/120 windows on the host. |
+| Task 4, PTQ | Verified | All five precisions measured on identical held-out examples. precision_comparison.csv includes byte counts and LLM_LOG.md records pre-measurement predictions. |
+| Task 5, QAT | Verified | STE gradient test and independent training rerun passed. PTQ2 and QAT2 achieved 53/120 and 108/120 respectively on the host. See ptq_vs_qat.png. |
+| Task 6, deployment | Verified | Four exported NPZs, firmware images and uploaded sketches. Each deployment folder holds SHA-256 manifest, compile/upload log, INFO output and two physical runs. See task6_agreement.csv, host-verification.log and hardware-verification.log. |
+| Task 7, placement | Verified | task7_memory.csv and placement.png. Flash/SRAM/PSRAM tested with 200 warm and 100 cold trials per configuration and two independent runs. |
+| Task 8, kernels | Verified | task8_kernels.csv, both runs, and model-level tables in PDF. Each speed-up uses plain C in the same placement and cache state. |
+| Task 9, verdict | Verified | task9_verdict.csv, verdict.png and Q13 in the PDF. Accuracy and latency are paired for the actual kernel. |
+| PDF, notebook and evidence | Delivered | Team08_Report.pdf, executed notebook, all four trained NPZs, four primary results files and repeat evidence. |
+| Contribution breakdown | Deferred | Team asked to leave this pending. Speaking roles in DEMO.md are proposed video segments. |
+| Video and submission | Pending team | Record 3–5 minutes, each member speaking, showing PTQ2 and QAT2 INFO and runner completion. Share video on Drive, obtain approval before GitHub publication and submit via Classroom form by the README deadline. |

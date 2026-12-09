@@ -1,0 +1,13 @@
+float primary: plain C differs from host at window indexes []
+float repeat: plain C differs from host at window indexes []
+float: both runs agree for every kernel; all five artifact hashes match.
+ptq8 primary: plain C differs from host at window indexes []
+ptq8 repeat: plain C differs from host at window indexes []
+ptq8: both runs agree for every kernel; all five artifact hashes match.
+ptq2 primary: plain C differs from host at window indexes []
+ptq2 repeat: plain C differs from host at window indexes []
+ptq2: both runs agree for every kernel; all five artifact hashes match.
+qat2 primary: plain C differs from host at window indexes []
+qat2 repeat: plain C differs from host at window indexes []
+qat2: both runs agree for every kernel; all five artifact hashes match.
+8 runs and 120 timing configurations across primary and repeat runs verified.

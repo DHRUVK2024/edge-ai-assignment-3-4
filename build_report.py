@@ -219,6 +219,7 @@ para('Environment: Windows and Python 3.11.9. See requirements.txt for recorded 
 para('The supplied board runner sends 120 held-out windows per kernel. Each supported placement and kernel uses 200 warm and 100 cold runs. Demo measurements remain separate. The repeat preserves firmware, model hashes and raw measurements alongside the primary run.')
 para('The LLM predicted high 8-bit PTQ fidelity, the largest loss at 2 bits, lower cache sensitivity for SRAM, and faster SIMD hidden layers. Compare the forecast to the recorded held-out table and hardware evidence when available. LLM_LOG.md records the actual interaction and observed problems.')
 para('The measured host experiment isolates the effect of quantisation on this synthetic six-gesture dataset. The accompanying timing tables quantify the deployment trade-offs for these held-out windows and this board.')
+answer('Problems encountered and LLM log', 'The first serial demo returned a summary before prediction zero. The LLM suggested pacing the 1,213-byte USB frame in 64-byte chunks after finding a 256-byte receive queue. A host test verified identical bytes and the physical retry completed all three kernels. Selecting OPI PSRAM and uploading the rebuilt demo resolved the earlier zero-PSRAM reading. Ordinary PowerShell provided access to the compiler and serial port after the managed shell failed. The initial PTQ forecast broadly held, but accuracy varied non-monotonically at intermediate precisions. Full prompts, predictions and observed corrections are summarised in LLM_LOG.md.')
 for ref in [
     'Assignment starter kit. README.md, doorbell_gesture.ipynb, team_motion.py, mlp.h and run_on_board.py.',
     'Espressif. ESP32-S3 Series Datasheet. https://documentation.espressif.com/esp32_s3_datasheet_en.pdf',
@@ -283,4 +284,5 @@ for cell in nb['cells']:
 doc = SimpleDocTemplate(str(root / 'Team08_Report.pdf'), pagesize=(595.28, 841.89),
                         topMargin=46, bottomMargin=52, leftMargin=48, rightMargin=48)
 doc.build(story, onFirstPage=footer, onLaterPages=footer)
+
 
