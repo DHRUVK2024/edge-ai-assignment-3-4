@@ -80,7 +80,15 @@ story.append(Spacer(1, 26))
 para('Synthetic motion classification and a controlled ESP32-S3 inference benchmark.')
 if not all((root / f'results_{name}.json').exists() for name in metrics['models']):
     para('Host experiments complete. Hardware measurements pending.', 'Heading2')
-para('Contribution breakdown deferred at the team’s request.')
+para('Team contributions', 'Heading2')
+para('Team 08’s submission includes the trained models, custom quantiser, ESP32 deployments, repeat benchmarks and comparison report. The experiment records identify the team as a whole. Individual engineering contributions await confirmation.')
+para('Planned demonstration roles', 'Heading2')
+table([['Team member', 'Demonstration segment'],
+       ['Aarush Luthra', 'Introduce the board, sensors and six gestures.'],
+       ['Abhinav Vats', 'Show PTQ2 identification and the completed board run.'],
+       ['Dhruv Kumar', 'Show QAT2 and explain quantisation-aware training.'],
+       ['Manas Singh Rajput', 'Compare memory placements and kernels, then explain the choice.']],
+      [130, 346])
 
 page('Tasks 1–2  /  Sensor and float baseline')
 para('The doorbell maps idle, wave, circle, shake, knock and tilt to waiting, ring, message, urgent, knock-knock and do-not-disturb. The goal is to follow one model from float training to integer inference and measure the effect of memory and kernels on the same board.')
