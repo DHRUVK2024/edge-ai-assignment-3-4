@@ -14,5 +14,5 @@
 | Task 8, kernels | Verified | task8_kernels.csv, both runs, and model-level tables in PDF. Each speed-up uses plain C in the same placement and cache state. |
 | Task 9, verdict | Verified | task9_verdict.csv, verdict.png and Q13 in the PDF. Accuracy and latency are paired for the actual kernel. |
 | PDF, notebook and evidence | Delivered | Team08_Report.pdf, executed notebook, all four trained NPZs, four primary results files and repeat evidence. |
-| Contribution breakdown | Deferred | Team asked to leave this pending. Speaking roles in DEMO.md are proposed video segments. |
-| Video and submission | Pending team | Record 3–5 minutes, each member speaking, showing PTQ2 and QAT2 INFO and runner completion. Share video on Drive, obtain approval before GitHub publication and submit via Classroom form by the README deadline. |
+| Contribution breakdown | Confirmed | Page 1 of Team08_Report.pdf lists the confirmed engineering contributions. |
+| Video and submission | Pending team | Record 3–5 minutes, each member speaking, showing PTQ2 and QAT2 INFO and runner completion. Share video on Drive, push the final report revision and submit via Classroom form by the README deadline. |

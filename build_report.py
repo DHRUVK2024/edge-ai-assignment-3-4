@@ -81,12 +81,11 @@ para('Synthetic motion classification and a controlled ESP32-S3 inference benchm
 if not all((root / f'results_{name}.json').exists() for name in metrics['models']):
     para('Host experiments complete. Hardware measurements pending.', 'Heading2')
 para('Who did what', 'Heading2')
-para('Proposed division of engineering work for Team 08. The team will confirm individual contributions before submission.')
-table([['Team member', 'Assigned work'],
-       ['Aarush Luthra', 'Generate and check gesture windows. Train the float baseline.'],
-       ['Abhinav Vats', 'Implement the integer quantiser and compare PTQ precisions.'],
-       ['Dhruv Kumar', 'Run QAT, export the models and deploy them on the ESP32-S3.'],
-       ['Manas Singh Rajput', 'Analyse board runs, compare kernels and prepare the report.']],
+table([['Team member', 'Contribution'],
+       ['Aarush Luthra', 'Generated and checked gesture windows. Trained the float baseline.'],
+       ['Abhinav Vats', 'Implemented the integer quantiser and compared PTQ precisions.'],
+       ['Dhruv Kumar', 'Ran QAT, exported the models and deployed them on the ESP32-S3.'],
+       ['Manas Singh Rajput', 'Analysed board runs, compared kernels and prepared the report.']],
       [115, 365])
 
 page('Tasks 1–2  /  Sensor and float baseline')

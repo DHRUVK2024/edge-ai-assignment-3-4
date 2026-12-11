@@ -8,4 +8,5 @@
 - [x] Tasks 6–8: build and upload each model, capture two default runs, verify 120 windows and compare kernels and memory.
 - [x] Task 9: derive verdict table, plots and deployment recommendation from hardware evidence.
 - [x] Save executed notebook, final technical PDF, real interaction log, runbook and demo script.
-- [ ] Confirm contribution split, record and share demo, obtain approval before GitHub publication, submit via Classroom form.
+- [x] Confirm the contribution split and include it in the PDF.
+- [ ] Push the final PDF, record and share the demo, and submit via the Classroom form.
