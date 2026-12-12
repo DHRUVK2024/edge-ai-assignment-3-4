@@ -3,6 +3,7 @@ import csv
 import json
 import re
 from pathlib import Path
+from statistics import median
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
@@ -187,10 +188,15 @@ answer('Q8. Which models fit in SRAM?',
 page('Tasks 8–9  /  Kernels and deployment verdict')
 speedups = [f"{p}: {float(timing['ptq8',p,'ansi']['speedup_vs_c']):.2f}x and {float(timing['ptq8',p,'simd']['speedup_vs_c']):.2f}x" for p in places]
 answer('Q9. How much faster are ANSI and SIMD?',
-       'Warm PTQ8 speed-ups over plain C (ANSI, then SIMD) were ' + ', '.join(speedups) + f". SIMD computes several low-width products per instruction. Warm SRAM latency was {timing['float','sram','c']['warm_us']:,.0f} us for float and {timing['ptq8','sram','c']['warm_us']:,.0f} us for scalar PTQ8. The S3 supports hardware float arithmetic, while the scalar integer path widens operands and requantises hidden outputs. These are plausible contributors; the experiment timed the whole network.")
+       'Warm PTQ8 speed-ups over plain C (ANSI, then SIMD) were ' + ', '.join(speedups) + f". SIMD computes several low-width products per instruction. Warm SRAM latency was {timing['float','sram','c']['warm_us']:,.0f} us for float and {timing['ptq8','sram','c']['warm_us']:,.0f} us for scalar PTQ8. The S3 supports hardware float arithmetic, while the scalar integer path widens operands and requantises hidden outputs. These are plausible contributors; the experiment timed the whole network. In SRAM, ANSI gains only " + f"{float(timing['ptq8','sram','ansi']['speedup_vs_c']):.2f}x over the plain loop, so most of the SIMD speed-up comes from the vector instructions.")
 mismatches = [f"{n}: {sum(a!=b for a,b in zip(hardware[n]['answers']['simd'],hardware[n]['answers']['c'],strict=True))}" for n in ('ptq8','ptq2','qat2')]
+margins = {}
+for n in ('ptq8','ptq2','qat2'):
+    ranked = [sorted(s) for s in hardware[n]['scores']]
+    margins[n] = median((s[-1]-s[-2])/(s[-1]-s[0]) for s in ranked)
 answer('Q10. How often did rounding change the answer?',
-       f'SIMD versus C disagreements per {test_count} windows were ' + ', '.join(mismatches) + '. ESP-NN rounds in the fixed-point multiplier and shift stages. Plain C rounds once after float32 scaling. Small hidden-code changes can swap nearly tied class scores.')
+       f'SIMD versus C disagreements per {test_count} windows were ' + ', '.join(mismatches) + '. ESP-NN rounds in the fixed-point multiplier and shift stages. Plain C rounds once after float32 scaling. Small hidden-code changes can swap nearly tied class scores. PTQ2 changes most often because its top two scores are much closer: ' +
+       f"the median gap is {margins['ptq2']:.2f} of the score range, against {margins['qat2']:.2f} for QAT2 and {margins['ptq8']:.2f} for PTQ8.")
 answer('Q11. Why only plain C for float?',
        'These ESP-NN entry points take int8 inputs and weights, int32 biases and fixed-point requantisation constants. The float path uses a different arithmetic and representation.')
 rows = [['Model','Bits','Stored B','Packed+B','Board acc.','Warm us','Best placement/kernel']]
@@ -199,7 +205,7 @@ for name in hardware:
     rows.append([name,best_row['bits'],best_row['stored_bytes'],best_row['theoretical_weight_packed_bytes_plus_bias'],
                  pct(best_row['accuracy']),f"{float(best_row['warm_us']):,.0f}",best_row['placement']+' / '+best_row['kernel']])
 table(rows,[50,32,62,62,65,55,130])
-plot('verdict.png', 335)
+plot('verdict.png', 300)
 answer('Q12. How would you pack 2-bit weights?',
        'Assign two-bit codes to minus one, zero and plus one. Put four codes in each byte. Inference could unpack a row with shifts and masks or use a kernel that reads packed weights directly. Unpacking adds instructions and possibly scratch memory, so benchmark the latency and energy effects.')
 if len(hardware) == len(metrics['models']):
