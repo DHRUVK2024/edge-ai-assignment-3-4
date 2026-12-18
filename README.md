@@ -34,7 +34,7 @@ Selected **primary board** measurements. Accuracy is over 120 held-out windows. 
 | `qat2` | SRAM | simd | 87.50% | 41,048 | 638.10 | 640.53 |
 
 - **Training with rounding recovered accuracy.** With the same plain C kernel, PTQ2 got 53/120 and QAT2 got 108/120.
-- **PTQ8 host and board checks.** PTQ8 agreed with float on 118/120 windows (98.3%). Board plain C matched host integer predictions on 120/120, while ESP-NN rounding changed two predictions relative to plain C and raised the score to 116/120.
+- **PTQ8 host and board checks.** PTQ8 agreed with float on 118/120 windows (98.3%). Board plain C matched host integer predictions on 120/120. ESP-NN differed on one window (zero-based index 57), predicting class 4 instead of 3. The true class was 4, so the counts were 115/120 for plain C and 116/120 for ESP-NN. A one-window difference on this test set is too small to establish an accuracy gain.
 - **Deployment choice.** PTQ8 in SRAM with SIMD scored 116/120 and took about 0.64 ms per inference. It ran about 5.12× faster than plain C PTQ8 in SRAM on the primary warm run. The float baseline scored 117/120 with roughly four times the parameter storage.
 - **Storage.** The two-bit models use one byte per weight on this firmware. Their packed size is theoretical.
 

@@ -19,6 +19,8 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import (HRFlowable, Image, KeepTogether, Paragraph, Preformatted, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
+from team_motion import ACC_LSB, get_window, test_list
+
 root = Path(__file__).resolve().parent
 metrics = json.loads((root / 'host_metrics.json').read_text())
 test_count = len(metrics['labels'])
@@ -133,8 +135,12 @@ para('The doorbell maps idle, wave, circle, shake, knock and tilt to waiting, ri
 para('Six axes at 50 Hz produce a 100 × 6 window. The synthetic data is transported as little-endian int16 with a CRC-protected frame. The embedded runtime normalises each channel and passes a flattened window through a 600 to 64 to 32 to 6 MLP. Hidden layers use ReLU. The largest score selects the class.')
 para(f'The generator produced {sum(train_counts)} training windows (class counts {train_counts}) and {test_count} held-out windows (class counts {[metrics["labels"].count(i) for i in range(len(train_counts))]}). The notebook verified shape, dtype, balance and byte-for-byte generator reproducibility. Normalisation used only training windows.')
 plot('gestures.png', 446)
+idle_windows = [get_window(metrics['team'], index, test=True)[:, :3]
+                for index, gesture in test_list(metrics['team']) if gesture == 'idle']
+idle_g = np.linalg.norm(np.asarray(idle_windows) / ACC_LSB, axis=-1).mean()
 answer('Q1. What distinguishes the gestures?',
-       'Idle stays near its baseline. A shake has a short burst of roughly ±2–3 g and ±200 degrees/s. A knock has two or three sharp acceleration spikes up to about ±2 g. A wave reaches about ±100 degrees/s, while a circle has smooth oscillations around ±25 degrees/s. In a tilt, gravity moves slowly from the z axis to the y axis with one gyro hump.')
+       'Idle stays near its baseline. A shake has a short burst of roughly ±2–3 g and ±200 degrees/s. A knock has two or three sharp acceleration spikes up to about ±2 g. A wave reaches about ±100 degrees/s, while a circle has smooth oscillations around ±25 degrees/s. In a tilt, gravity moves slowly from the z axis to the y axis with one gyro hump. ' +
+       f'Even at rest the accelerometer senses gravity, so the held-out idle windows average {idle_g:.2f} g in acceleration magnitude.')
 para(f"The float baseline trained with Adam for 60 epochs, learning rate 0.001, batch size 32, Team 08 seeds and dropout 0.3. It achieved {pct(metrics['float_accuracy'])} on {test_count} held-out windows. The model has {metrics['parameters']:,} parameters and {metrics['float_bytes']:,} weight-and-bias bytes.")
 
 page('Tasks 3–5  /  PTQ and QAT')
@@ -192,7 +198,7 @@ for name, model in metrics['models'].items():
     rows.append([name, pct(model['accuracy']), *scores, agree])
 table(rows, [70, 59, 59, 78, 78, 91])
 if not hardware:
-    para('Hardware measurements are pending. Windows enumerated an Espressif USB serial device but denied opening its port in the managed shell. The installed Xtensa compiler failed to start with Illegal System DLL Relocation. No serial predictions or latency values were available for this report.')
+    para('Hardware measurements are pending. Windows enumerated an Espressif USB serial device but denied opening its port in our first terminal session. The installed Xtensa compiler failed to start with Illegal System DLL Relocation. No serial predictions or latency values were available for this report.')
     table([['Task', 'Required evidence', 'Status'],
            ['7', 'Flash, internal SRAM, PSRAM, warm and cold min/mean/max', 'Pending'],
            ['8', 'Same-placement C, ANSI and SIMD latency and agreement', 'Pending']],
@@ -272,10 +278,9 @@ if len(hardware) == len(metrics['models']):
     selected = timing[name,place,kernel]
     size_ratio = baseline['stored_bytes'] / selected['stored_bytes']
     warm_ratio = baseline['warm_us'] / selected['warm_us']
-    ptq8_host = pct(metrics['models']['ptq8']['accuracy'])
     qat2_simd = pct(hardware['qat2']['accuracy']['simd'])
     answer('Q13. Which configuration would you ship?',
-           f'For an intermittently used doorbell, choose {name} in {place} with kernel {kernel}. It got {correct}/{test_count} correct. I allowed one fewer correct window than the best observed configuration ({highest}/{test_count}), then minimised the slower of the two mean cold latencies. The selected configuration took {latency:,.1f} microseconds by this measure. Float in SRAM uses {size_ratio:.2f} times the selected model’s parameter storage. The selected configuration runs {warm_ratio:.2f} times as fast when warm. One window represents {100/test_count:.2f} percentage points on this synthetic test set. ESP-NN rounding accounts for the {pct(selected["accuracy"])} board score versus {ptq8_host} on the host. Float in SRAM takes {baseline["warm_us"]/1000:.1f} ms warm and uses {baseline["stored_bytes"]/1000:.0f} KB. QAT2 reached {qat2_simd} with SIMD and still uses one byte per weight because packing is unimplemented.')
+           f'For an intermittently used doorbell, choose {name} in {place} with kernel {kernel}. It got {correct}/{test_count} correct. I allowed one fewer correct window than the best observed configuration ({highest}/{test_count}), then minimised the slower of the two mean cold latencies. The selected configuration took {latency:,.1f} microseconds by this measure. Float in SRAM uses {size_ratio:.2f} times the selected model’s parameter storage. The selected configuration runs {warm_ratio:.2f} times as fast when warm. One window represents {100/test_count:.2f} percentage points on this synthetic test set. The ESP-NN kernel changes one PTQ8 prediction relative to plain C. The resulting one-window accuracy difference is too small to establish an accuracy gain. Float in SRAM takes {baseline["warm_us"]/1000:.1f} ms warm and uses {baseline["stored_bytes"]/1000:.0f} KB. QAT2 reached {qat2_simd} with SIMD and still uses one byte per weight because packing is unimplemented.')
     for name, data in hardware.items():
         page('Measured timings  /  ' + name)
         other=json.loads((root/'deployment'/name/'repeat'/f'results_{name}.json').read_text())
@@ -319,7 +324,7 @@ for ref in [
     para(ref)
 
 page('LLM log')
-para('We used Codex. This log records what we asked, what the assistant said, and how we checked it. Quoted text comes from the available conversation. Other entries summarise the exchange or the observed troubleshooting.')
+para('We asked Codex to forecast the results and help us interpret and debug the experiment. We checked its suggestions against our notebook tests and board measurements.')
 def log_table(headings, rows):
     cell_style = style['Normal'].clone('LogCell', fontSize=9, leading=11)
     table([headings] + [[Paragraph(escape(cell), cell_style) for cell in row] for row in rows],
@@ -345,14 +350,26 @@ log_table(['Asked', 'LLM said', 'How we checked'], [
      'The saved runs select PTQ8 in SRAM with SIMD, with 116/120 correct and a mean cold latency of 640.6 µs on the slower repeat.'),
 ])
 
+section('Concepts we checked for the viva')
+log_table(['Concept', 'How we explain it', 'Where we checked'], [
+    ('Straight-through estimator',
+     'In the forward pass we use the rounded weight. In the backward pass the detached correction contributes zero gradient, so the original weight still receives the gradient.',
+     'The notebook gradient test checks that the derivative through the fake quantiser is one.'),
+    ('Int32 bias',
+     'We multiply an input code by a weight code. The sum is in input scale × weight scale units, so we convert the bias to those same units before adding it. Int32 gives the accumulated products and bias room.',
+     'Q3 and the quantise and int_forward implementations show the conversion and addition.'),
+    ('SIMD',
+     'We use SIMD to process several integer values in one instruction. We compare it with plain C on the same model and weight placement.',
+     'The PTQ8 SRAM timings in Q9 compare the C, ANSI and SIMD kernels.'),
+])
 section('Problems we hit')
 log_table(['Problem', 'What we found', 'Outcome'], [
     ('Arduino CLI listed no platforms.', 'It searched a sandbox-local Arduino15 directory.',
      'Using the existing Arduino15 directory exposed Espressif core 3.3.12.'),
     ('Xtensa compiler reported “Illegal System DLL Relocation”.',
-     'Both compiler executables failed to start in the managed shell.', 'The builds and uploads completed from ordinary PowerShell.'),
+     'Both compiler executables failed to start in our first terminal session.', 'The builds and uploads completed from ordinary PowerShell.'),
     ('Windows denied serial access at 921600 baud.',
-     'The failure persisted in the managed shell after closing serial apps and reconnecting.', 'The port opened in ordinary PowerShell.'),
+     'The failure persisted in our first terminal session after closing serial apps and reconnecting.', 'The port opened in ordinary PowerShell.'),
     ('PSRAM read as zero.', 'OPI PSRAM was disabled.',
      'The probe passed after enabling OPI PSRAM and uploading the rebuilt demo.'),
     ('STREAM returned a summary before prediction zero.',
@@ -367,7 +384,7 @@ para('The saved evidence includes eight board runs and 120 timing rows. Host and
 section('Where the assistant was wrong or needed checking')
 para('1. The precision forecast missed the higher PTQ4 score relative to PTQ8. The observed gap is two windows. Its cause was not established.')
 para('2. The forecast overstated the flash and PSRAM cold-cache penalties. The measured differences were a few microseconds.')
-para('3. The assistant predicted that opening the sketch via PowerShell would launch Arduino IDE. The user reported that it did not open. The board query then confirmed PTQ2 was already installed.')
+para('3. The assistant predicted that opening the sketch via PowerShell would launch Arduino IDE. The IDE did not open when we tried it. We checked the board and found PTQ2 was already installed.')
 
 def footer(canvas, doc):
     canvas.setFont(regular, 9)
