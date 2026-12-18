@@ -15,8 +15,6 @@ A laptop streams synthetic six-axis motion windows over native USB to an ESP32-S
 | Trained model exports | [Float](model_float.npz) · [PTQ8](model_ptq8.npz) · [PTQ2](model_ptq2.npz) · [QAT2](model_qat2.npz) |
 | Primary board results | [Float](results_float.json) · [PTQ8](results_ptq8.json) · [PTQ2](results_ptq2.json) · [QAT2](results_qat2.json) |
 | Sketches used for board measurements | [Float](deployment/float/doorbell_gesture/) · [PTQ8](deployment/ptq8/doorbell_gesture/) · [PTQ2](deployment/ptq2/doorbell_gesture/) · [QAT2](deployment/qat2/doorbell_gesture/) |
-| Hardware setup, verification and demo | [Hardware runbook](HARDWARE.md) · [Verification](VERIFICATION.md) · [Demo guide](DEMO.md) |
-| Course task descriptions and submission requirements | [ASSIGNMENT.md](ASSIGNMENT.md) |
 
 ## Our design in one line
 
@@ -88,7 +86,18 @@ try {
 $run.FullName
 ```
 
-The runner tests 120 windows, measures warm and cold inference, and writes `results_ptq8.json` in the new directory. The [hardware runbook](HARDWARE.md) documents automation and troubleshooting.
+The runner tests 120 windows, measures warm and cold inference, and writes `results_ptq8.json` in the new directory.
+
+### Deployment and troubleshooting
+
+Use a data cable on the native USB port and close Arduino Serial Monitor before running the Python tools. The recorded firmware used Arduino-ESP32 core 3.3.12 with bundled ESP-NN.
+
+- **Build without uploading.** From PowerShell 7, run `pwsh -File ./deploy.ps1 -Model ptq8 -Python $py -BuildOnly`. Use `-ArduinoCli <path>` if the CLI is installed in a custom location. Use the manual benchmark steps above for a fresh run against the submitted firmware.
+- **Windows denies serial access.** Close Serial Monitor and any other serial tools, reconnect native USB, and run the port listing again in ordinary PowerShell.
+- **The board reports the wrong model.** Upload the sketch from the matching model folder under `deployment/`, then run the model check again. Windows can assign a different COM port after uploading.
+- **PSRAM reports zero.** Select OPI PSRAM in Arduino IDE and re-upload. Verify INFO reports 8 MB on the N16R8 board before running placement tests.
+- **The upload cannot connect.** Check the selected port and cable. If needed, hold BOOT, tap RESET, release BOOT, and retry.
+- **The compiler reports Illegal System DLL Relocation.** Try Verify in Arduino IDE outside the managed shell. If it still fails there, check the ESP32 core installation in Boards Manager.
 
 ### Regenerate the report
 
