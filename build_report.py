@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 from statistics import median
+
+import numpy as np
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
@@ -95,7 +97,7 @@ para('Six axes at 50 Hz produce a 100 × 6 window. The synthetic data is transpo
 para(f'The generator produced {sum(train_counts)} training windows (class counts {train_counts}) and {test_count} held-out windows (class counts {[metrics["labels"].count(i) for i in range(len(train_counts))]}). The notebook verified shape, dtype, balance and byte-for-byte generator reproducibility. Normalisation used only training windows.')
 plot('gestures.png', 490)
 answer('Q1. What distinguishes the gestures?',
-       'Idle has small accelerometer and gyro variations around their baselines. A wave shows a rhythmic acceleration and a strong angular oscillation. A circle has smoother paired oscillations across axes. A shake has rapid repeated movements in both sensors. A knock has discrete acceleration spikes and short gyro rebounds. A tilt shows a slow transfer of gravity across acceleration axes, with a gyro pulse during the turn. Gravity keeps the stationary accelerometer magnitude near 1 g.')
+       'Idle stays near its baseline. A shake has a short burst of roughly ±2–3 g and ±200 degrees/s. A knock has two or three sharp acceleration spikes up to about ±2 g. A wave reaches about ±100 degrees/s, while a circle has smooth oscillations around ±25 degrees/s. In a tilt, gravity moves slowly from the z axis to the y axis with one gyro hump.')
 para(f"The float baseline trained with Adam for 60 epochs, learning rate 0.001, batch size 32, Team 08 seeds and dropout 0.3. It achieved {pct(metrics['float_accuracy'])} on {test_count} held-out windows. The model has {metrics['parameters']:,} parameters and {metrics['float_bytes']:,} weight-and-bias bytes.")
 
 page('Tasks 3–5  /  PTQ and QAT')
@@ -106,15 +108,21 @@ table([['Bits', 'PTQ', 'QAT', 'Packed W', 'Packed W+B', 'Stored W+B']] +
       [[r['weight_bits'], pct(r['ptq_accuracy']), pct(r['qat_accuracy']),
         r['packed_weight_bytes'], r['packed_with_32bit_bias_bytes'],
         r['stored_weight_bias_bytes']] for r in precision], [45, 56, 56, 78, 86, 92])
-plot('ptq_vs_qat.png', 325)
+plot('ptq_vs_qat.png', 225)
 answer('Q2. What do scale and zero point mean?',
        'Scale is the real step size. Zero point is the integer code for real zero. Symmetric weights use an equal positive and negative range around zero. ReLU outputs are nonnegative, so an asymmetric signed encoding could map zero to the lowest code and use almost twice as many activation levels.')
 answer('Q3. Why bias in int32 product units?',
        'Integer weights and activations each represent real values using their scales. Their product therefore uses the product of those scales. Bias must be converted to the same units before it is added. Int32 accommodates sums of hundreds of products and biases.')
 worst = min(precision, key=lambda row: float(row['ptq_accuracy']))
 two = precision[-1]
+with np.load(root / 'model_ptq2.npz') as weights:
+    zero_rates = ', '.join(f"layer {i}: {np.mean(weights[f'Wq{i}'] == 0):.0%}" for i in range(3))
+float_predictions = metrics['models']['float']['predictions']
+ptq8_predictions = metrics['models']['ptq8']['predictions']
+flips = [str(i) for i, (a, b) in enumerate(zip(float_predictions, ptq8_predictions, strict=True)) if a != b]
 answer('Q4. Where did PTQ lose accuracy?',
-       f"The lowest observed PTQ accuracy was {pct(worst['ptq_accuracy'])} at {worst['weight_bits']} bits. At 2 bits each matrix uses codes from [-1, 0, 1]. Large weights set the scale and many small weights round to zero.")
+       f"The lowest observed PTQ accuracy was {pct(worst['ptq_accuracy'])} at {worst['weight_bits']} bits. At 2 bits each matrix uses codes from [-1, 0, 1]. Large weights set the scale, so small weights round to zero ({zero_rates}). That removes most of the learned connections.")
+para(f"Task 3: PTQ8 agreed with float on {1 - len(flips)/test_count:.1%} of windows, flipping zero-based windows {' and '.join(flips)}. The audit measured about 1.2% relative score error, and the board plain C predictions matched host int_forward on all {test_count} windows.")
 answer('Q5. What does QAT recover?',
        f"At 2 bits PTQ achieved {pct(two['ptq_accuracy'])} and QAT achieved {pct(two['qat_accuracy'])}. The forward pass sees the rounded weight. The detached difference contributes zero derivative, so the derivative of the input term is one. Fine-tuning can adapt weights to the coarse grid. Each precision has its own measured outcome.")
 
@@ -175,7 +183,7 @@ places = ('flash','sram','psram')
 warm = [float(timing['float',p,'c']['warm_us']) for p in places]
 gaps = [float(r['cold_us'])-float(r['warm_us']) for r in timing.values() if r['kernel']=='c' and r['cold_us'] is not None]
 answer('Q7. What did cache eviction change?',
-       f'Even warm, float took {warm[0]:,.0f} us in flash, {warm[1]:,.0f} in SRAM and {warm[2]:,.0f} in PSRAM. Across the plain C configurations, cold minus warm was only {min(gaps):.1f} to {max(gaps):.1f} us. A likely explanation is that the parameter sizes ({payload_sizes} KiB) limit reuse in the {cache_kib:g} KiB data cache. Sequential reads can evict earlier weights before the next pass. Internal SRAM bypasses the external-memory data cache. Cache misses were not counted directly.')
+       f'Even warm, float took {warm[0]:,.0f} us in flash, {warm[1]:,.0f} in SRAM and {warm[2]:,.0f} in PSRAM. Across the plain C configurations, cold minus warm was only {min(gaps):.1f} to {max(gaps):.1f} us. Warm latency still depends on placement. The build uses CONFIG_ESP32S3_DATA_CACHE_32KB ({cache_kib:g} KiB), smaller than either model payload ({payload_sizes} KiB). Streaming weights can evict earlier cache lines on each pass, so warm and cold timings were nearly identical. Internal SRAM avoids this external-memory path. PSRAM beat flash in this build, consistent with the different external-memory access paths. We measured elapsed time and did not isolate flash transaction overhead or count misses.')
 sram_notes = []
 for model, result in hardware.items():
     info = result['info']
@@ -183,12 +191,12 @@ for model, result in hardware.items():
     sram_notes.append(f"{model} ({fit}): {info['sram_free']:,} / {info['sram_largest']:,}")
 answer('Q8. Which models fit in SRAM?',
        'Free SRAM / largest contiguous block in bytes: ' + '; '.join(sram_notes) +
-       '. A model needs a single block large enough for the aligned copy. A hypothetical 2 MB model would require external memory.')
+       f'. A 2 MB model exceeds the available contiguous SRAM and would need PSRAM or flash. Using the measured float model as a reference, PSRAM took {warm[2]:,.0f} vs {warm[1]:,.0f} us in SRAM ({warm[2]/warm[1]:.1f}x slower), and flash took {warm[0]:,.0f} us ({warm[0]/warm[1]:.1f}x slower). These ratios describe the measured model.')
 
 page('Tasks 8–9  /  Kernels and deployment verdict')
 speedups = [f"{p}: {float(timing['ptq8',p,'ansi']['speedup_vs_c']):.2f}x and {float(timing['ptq8',p,'simd']['speedup_vs_c']):.2f}x" for p in places]
 answer('Q9. How much faster are ANSI and SIMD?',
-       'Warm PTQ8 speed-ups over plain C (ANSI, then SIMD) were ' + ', '.join(speedups) + f". SIMD computes several low-width products per instruction. Warm SRAM latency was {timing['float','sram','c']['warm_us']:,.0f} us for float and {timing['ptq8','sram','c']['warm_us']:,.0f} us for scalar PTQ8. The S3 supports hardware float arithmetic, while the scalar integer path widens operands and requantises hidden outputs. These are plausible contributors; the experiment timed the whole network. In SRAM, ANSI gains only " + f"{float(timing['ptq8','sram','ansi']['speedup_vs_c']):.2f}x over the plain loop, so most of the SIMD speed-up comes from the vector instructions.")
+       'Warm PTQ8 speed-ups over plain C (ANSI, then SIMD) were ' + ', '.join(speedups) + f". SIMD computes several low-width products per instruction. Warm SRAM latency was {timing['float','sram','c']['warm_us']:,.0f} us for float and {timing['ptq8','sram','c']['warm_us']:,.0f} us for scalar PTQ8. The float loop uses hardware floating-point arithmetic. Scalar PTQ8 uses integer accumulation and also scales, rounds and clips hidden outputs back to int8. The SIMD kernel reduces the cost of the integer dot products. The timings cover the whole network. In SRAM, ANSI gains only " + f"{float(timing['ptq8','sram','ansi']['speedup_vs_c']):.2f}x over the plain loop, so most of the SIMD speed-up comes from the vector instructions.")
 mismatches = [f"{n}: {sum(a!=b for a,b in zip(hardware[n]['answers']['simd'],hardware[n]['answers']['c'],strict=True))}" for n in ('ptq8','ptq2','qat2')]
 margins = {}
 for n in ('ptq8','ptq2','qat2'):
@@ -205,7 +213,7 @@ for name in hardware:
     rows.append([name,best_row['bits'],best_row['stored_bytes'],best_row['theoretical_weight_packed_bytes_plus_bias'],
                  pct(best_row['accuracy']),f"{float(best_row['warm_us']):,.0f}",best_row['placement']+' / '+best_row['kernel']])
 table(rows,[50,32,62,62,65,55,130])
-plot('verdict.png', 300)
+plot('verdict.png', 245)
 answer('Q12. How would you pack 2-bit weights?',
        'Assign two-bit codes to minus one, zero and plus one. Put four codes in each byte. Inference could unpack a row with shifts and masks or use a kernel that reads packed weights directly. Unpacking adds instructions and possibly scratch memory, so benchmark the latency and energy effects.')
 if len(hardware) == len(metrics['models']):
@@ -227,8 +235,10 @@ if len(hardware) == len(metrics['models']):
     selected = timing[name,place,kernel]
     size_ratio = baseline['stored_bytes'] / selected['stored_bytes']
     warm_ratio = baseline['warm_us'] / selected['warm_us']
+    ptq8_host = pct(metrics['models']['ptq8']['accuracy'])
+    qat2_simd = pct(hardware['qat2']['accuracy']['simd'])
     answer('Q13. Which configuration would you ship?',
-           f'For an intermittently used doorbell, choose {name} in {place} with kernel {kernel}. It got {correct}/{test_count} correct. I allowed one fewer correct window than the best observed configuration ({highest}/{test_count}), then minimised the slower of the two mean cold latencies. The selected configuration took {latency:,.1f} microseconds by this measure. Float in SRAM uses {size_ratio:.2f} times the selected model’s parameter storage. The selected configuration runs {warm_ratio:.2f} times as fast when warm. One window represents {100/test_count:.2f} percentage points on this synthetic test set.')
+           f'For an intermittently used doorbell, choose {name} in {place} with kernel {kernel}. It got {correct}/{test_count} correct. I allowed one fewer correct window than the best observed configuration ({highest}/{test_count}), then minimised the slower of the two mean cold latencies. The selected configuration took {latency:,.1f} microseconds by this measure. Float in SRAM uses {size_ratio:.2f} times the selected model’s parameter storage. The selected configuration runs {warm_ratio:.2f} times as fast when warm. One window represents {100/test_count:.2f} percentage points on this synthetic test set. ESP-NN rounding accounts for the {pct(selected["accuracy"])} board score versus {ptq8_host} on the host. Float in SRAM takes {baseline["warm_us"]/1000:.1f} ms warm and uses {baseline["stored_bytes"]/1000:.0f} KB. QAT2 reached {qat2_simd} with SIMD and still uses one byte per weight because packing is unimplemented.')
     for name, data in hardware.items():
         page('Measured timings  /  ' + name)
         other=json.loads((root/'deployment'/name/'repeat'/f'results_{name}.json').read_text())
@@ -263,9 +273,6 @@ else:
 page('Reproducibility and references')
 para('Environment: Windows and Python 3.11.9. See requirements.txt for recorded Python packages. The Arduino installation exposed CLI 1.5.1, Espressif core 3.3.12, and ESP-NN headers. Target configuration is ESP32-S3 Dev Module, native USB CDC, 16 MB flash and OPI PSRAM.')
 para(f'The supplied board runner sends {test_count} held-out windows per kernel. Each supported placement and kernel uses 200 warm and 100 cold runs. Demo measurements remain separate. The repeat preserves firmware, model hashes and raw measurements alongside the primary run.')
-para('The team asked, “Before measuring, record an LLM prediction of how accuracy may change as precision decreases.” The LLM predicted high 8-bit PTQ fidelity, the largest loss at 2 bits, lower cache sensitivity for SRAM, and faster SIMD hidden layers. The SIMD forecast held. The expected cold penalty in flash and PSRAM was overstated: plain C slowed by only a few microseconds after eviction. LLM_LOG.md records the actual interaction and observed problems.')
-para('The measured host experiment isolates the effect of quantisation on this synthetic six-gesture dataset. The accompanying timing tables quantify the deployment trade-offs for these held-out windows and this board.')
-answer('Problems encountered and LLM log', 'The first serial demo returned a summary before prediction zero. The LLM suggested pacing the 1,213-byte USB frame in 64-byte chunks after finding a 256-byte receive queue. A host test verified identical bytes and the physical retry completed all three kernels. Selecting OPI PSRAM and uploading the rebuilt demo resolved the earlier zero-PSRAM reading. Ordinary PowerShell provided access to the compiler and serial port after the managed shell failed. The initial PTQ forecast broadly held, but accuracy varied non-monotonically at intermediate precisions. Verbatim prompt excerpts, forecasts and corrections are recorded in LLM_LOG.md.')
 for ref in [
     'Assignment starter kit. README.md, doorbell_gesture.ipynb, team_motion.py, mlp.h and run_on_board.py.',
     'Espressif. ESP32-S3 Series Datasheet. https://documentation.espressif.com/esp32_s3_datasheet_en.pdf',
@@ -273,6 +280,28 @@ for ref in [
     'Espressif. Arduino-ESP32 installation. https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html',
 ]:
     para(ref)
+
+page('LLM log')
+para('We used Codex. This log records what we asked, what the assistant said, and how we checked it. Quoted text comes from the available conversation. Other entries summarise the exchange or the observed troubleshooting.')
+section('Forecasts recorded before measuring')
+para('“Before measuring, record an LLM prediction of how accuracy may change as precision decreases.” 8-bit PTQ should stay close to float. The largest loss should occur at 2 bits, where the quantiser uses three weight codes. PTQ2 scored 44.2%. The forecast missed the non-monotonic pattern at intermediate precisions. PTQ4 scored 97.5% and PTQ8 scored 95.8%, a two-window gap on this test set.')
+para('Predict placement and kernel results for Tasks 7 and 8. SRAM should be less sensitive to cache state. The assistant expected a larger cold penalty in flash and PSRAM and faster SIMD hidden layers. PTQ8 SIMD ran 5.12× faster than plain C in SRAM when warm. The float plain C cold penalty was only 3.62 µs in flash and 0.96 µs in PSRAM. Warm placement had a much larger effect. The 32 KiB cache is smaller than either weight payload, which limits possible reuse. We measured latency.')
+section('Questions and answers')
+para('Explain the straight-through estimator. The forward value of x + (q - x).detach() is q, up to floating-point arithmetic. The detached term contributes zero derivative, leaving a derivative of one for x. The notebook gradient test confirmed this.')
+para('“what is tis deployment recommendation that u are givjng here ?” The recommendation balances inference speed against accuracy with a one-window tolerance. The saved runs select PTQ8 in SRAM with SIMD, 116/120 correct and a 640.6 µs mean cold latency on the slower of two runs.')
+section('Problems we hit')
+para('Arduino CLI listed no platforms. The CLI searched a sandbox-local Arduino15 directory. Using the existing Arduino15 directory exposed Espressif core 3.3.12.')
+para('Xtensa compiler reported “Illegal System DLL Relocation”. Both compiler executables failed to start in the managed shell. The physical builds and uploads completed from ordinary PowerShell.')
+para('Windows denied serial access at 921600 baud. The failure persisted in the managed shell after closing serial apps and reconnecting. The port opened in ordinary PowerShell.')
+para('PSRAM read as zero. OPI PSRAM was disabled. The probe passed after enabling OPI PSRAM and uploading the rebuilt demo.')
+para('STREAM returned a summary before prediction zero. A 1,213-byte frame exceeded the 256-byte CDC receive queue. Codex suggested pacing writes in 64-byte chunks. The host test verified the same frame bytes and the physical retry finished. The fix is in board_link.py.')
+para('Dependencies failed to install. Network access was restricted. After network access was enabled, the CPU PyTorch wheel installed.')
+section('Final audit')
+para('The saved evidence includes eight board runs and 120 timing rows. Host and board plain C agreed on all 120 predictions in every run.')
+section('Where the assistant was wrong or needed checking')
+para('1. The precision forecast missed the higher PTQ4 score relative to PTQ8. The observed gap is two windows. Its cause was not established.')
+para('2. The forecast overstated the flash and PSRAM cold-cache penalties. The measured differences were a few microseconds.')
+para('3. The assistant predicted that opening the sketch via PowerShell would launch Arduino IDE. The user reported that it did not open. The board query then confirmed PTQ2 was already installed.')
 
 def footer(canvas, doc):
     canvas.setFillColor(teal)

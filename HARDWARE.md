@@ -1,6 +1,6 @@
 # Running the assignment
 
-Team 08 is Twelve Labs. Run commands from this repository root in PowerShell 7. The assignment brief is README.md. The supplied demo remains in the root sketch. Each trained sketch is preserved in its own deployment folder.
+Team 08 is Twelve Labs. Run commands from this repository root in PowerShell 7. The assignment brief is [ASSIGNMENT.md](ASSIGNMENT.md). The supplied demo remains in the root sketch. Each trained sketch is preserved in its own deployment folder.
 
 ## Python
 

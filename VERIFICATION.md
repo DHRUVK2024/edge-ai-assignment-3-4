@@ -7,7 +7,7 @@
 | Task 1, sensor data | Verified | Executed notebook and gestures.png. Both splits regenerated identically, 600 train and 120 test int16 windows, balanced across six gestures. |
 | Task 2, float | Verified | model_float.npz and host_metrics.json. Held-out accuracy 117/120. Four-byte parameters use 162,968 bytes. |
 | Task 3, quantisation | Verified | Notebook checks for int32 accumulation, scales, bias, rounding, clipping and class predictions. PTQ8 agreed with float on 118/120 windows on the host. |
-| Task 4, PTQ | Verified | All five precisions measured on identical held-out examples. precision_comparison.csv includes byte counts and LLM_LOG.md records pre-measurement predictions. |
+| Task 4, PTQ | Verified | All five precisions measured on identical held-out examples. precision_comparison.csv includes byte counts and the LLM log in Team08_Report.pdf records pre-measurement predictions. |
 | Task 5, QAT | Verified | STE gradient test and independent training rerun passed. PTQ2 and QAT2 achieved 53/120 and 108/120 respectively on the host. See ptq_vs_qat.png. |
 | Task 6, deployment | Verified | Four exported NPZs, firmware images and uploaded sketches. Each deployment folder holds SHA-256 manifest, compile/upload log, INFO output and two physical runs. See task6_agreement.csv, host-verification.log and hardware-verification.log. |
 | Task 7, placement | Verified | task7_memory.csv and placement.png. Flash/SRAM/PSRAM tested with 200 warm and 100 cold trials per configuration and two independent runs. |
