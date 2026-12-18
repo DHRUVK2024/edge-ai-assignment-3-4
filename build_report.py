@@ -2,16 +2,21 @@ import ast
 import csv
 import json
 import re
+import os
 from pathlib import Path
 from statistics import median
 
-import numpy as np
 from xml.sax.saxutils import escape
 
+import numpy as np
+
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import (Image, PageBreak, Paragraph, Preformatted, SimpleDocTemplate,
+from reportlab.platypus import (HRFlowable, Image, KeepTogether, Paragraph, Preformatted, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
 root = Path(__file__).resolve().parent
@@ -21,16 +26,34 @@ notebook = json.loads((root / 'doorbell_gesture.ipynb').read_text(encoding='utf-
 streams = ''.join(''.join(out.get('text', [])) for cell in notebook['cells'] for out in cell.get('outputs', []) if out['output_type']=='stream')
 train_counts = [int(n) for n in re.search(r'train \[([0-9 ]+)\]', streams).group(1).split()]
 style = getSampleStyleSheet()
-navy = colors.HexColor('#172F46')
-teal = colors.HexColor('#007B78')
-style['Title'].textColor = navy
-style['Title'].fontSize = 32
-style['Title'].leading = 35
-style['Title'].alignment = TA_LEFT
-for name in ('Heading1', 'Heading2'):
-    style[name].textColor = teal
-style['BodyText'].leading = 15
-style['BodyText'].fontSize = 10
+font_dir = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'Fonts'
+regular, bold = 'Helvetica', 'Helvetica-Bold'
+if (font_dir / 'arial.ttf').is_file() and (font_dir / 'arialbd.ttf').is_file():
+    regular, bold = 'Report Arial', 'Report Arial Bold'
+    pdfmetrics.registerFont(TTFont(regular, str(font_dir / 'arial.ttf')))
+    pdfmetrics.registerFont(TTFont(bold, str(font_dir / 'arialbd.ttf')))
+
+for name, font, size, leading, alignment in (
+    ('Title', regular, 22, 26, TA_CENTER),
+    ('Heading1', bold, 16, 19, TA_CENTER),
+    ('Heading2', bold, 12, 15, TA_LEFT),
+    ('BodyText', regular, 10.5, 13, TA_LEFT),
+    ('Normal', regular, 10, 12, TA_LEFT),
+):
+    style[name].fontName = font
+    style[name].fontSize = size
+    style[name].leading = leading
+    style[name].alignment = alignment
+    style[name].textColor = colors.black
+style['Title'].spaceAfter = 5
+style['BodyText'].spaceAfter = 4
+style['Heading1'].spaceBefore = 12
+style['Heading2'].spaceBefore = 7
+style['Heading2'].spaceAfter = 3
+style['Code'].fontSize = 8.5
+style['Code'].leading = 11
+style.add(style['BodyText'].clone('Caption', fontName=bold, fontSize=9,
+                                  alignment=TA_CENTER, keepWithNext=False))
 story = []
 
 def para(text, kind='BodyText'):
@@ -40,23 +63,26 @@ def section(title):
     para(title, 'Heading1')
 
 def answer(title, text):
-    para(title, 'Heading2')
-    para(text)
+    story.append(KeepTogether([
+        Paragraph(escape(title), style['Heading2']),
+        Paragraph(escape(text), style['BodyText']),
+    ]))
 
 def table(rows, widths):
-    grid = Table(rows, colWidths=widths, repeatRows=1, hAlign='LEFT')
+    factor = min(1, 486 / sum(widths))
+    grid = Table(rows, colWidths=[width * factor for width in widths], repeatRows=1, hAlign='CENTER')
     grid.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), navy),
-        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-        ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#E7E7E7')),
+        ('FONTNAME', (0, 0), (-1, 0), bold),
+        ('FONTNAME', (0, 1), (-1, -1), regular),
         ('FONTSIZE', (0, 0), (-1, -1), 9),
         ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-        ('TOPPADDING', (0, 0), (-1, -1), 6),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
-        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#E8F3F4'), colors.white]),
+        ('TOPPADDING', (0, 0), (-1, -1), 3),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+        ('GRID', (0, 0), (-1, -1), 0.65, colors.black),
     ]))
-    story.append(grid)
+    story.extend([grid, Spacer(1, 5)])
+
 
 def plot(name, width):
     source = root / name
@@ -64,23 +90,34 @@ def plot(name, width):
         image = Image(str(source))
         image.drawHeight *= width / image.drawWidth
         image.drawWidth = width
-        image.hAlign = 'LEFT'
-        story.append(image)
+        image.hAlign = 'CENTER'
+        captions = {
+            'gestures.png': 'Figure 1. Example motion windows by gesture.',
+            'ptq_vs_qat.png': 'Figure 2. Held-out accuracy by weight precision.',
+            'placement.png': 'Figure 3. Inference latency by memory placement.',
+            'verdict.png': 'Figure 4. Accuracy and latency across deployment configurations.',
+        }
+        caption = Paragraph(captions[name], style['Caption'])
+        story.append(KeepTogether([image, caption]))
 
 def page(title):
-    story.append(PageBreak())
     section(title)
 
 def pct(value):
     return f'{float(value):.1%}'
 
-story.append(Spacer(1, 105))
-para('AI255TBD EDGE AI  /  ASSIGNMENTS 3 AND 4', 'Heading2')
-para('The Doorbell That Reads Your Hand', 'Title')
-para('Team 08  /  Twelve Labs', 'Heading1')
-para('Aarush Luthra  |  Abhinav Vats  |  Dhruv Kumar  |  Manas Singh Rajput')
-story.append(Spacer(1, 26))
-para('Synthetic motion classification and a controlled ESP32-S3 inference benchmark.')
+para('Assignments 3 and 4: The Doorbell That Reads Your Hand', 'Title')
+
+story.append(HRFlowable(width='100%', thickness=1, color=colors.HexColor('#4472C4'),
+                        spaceBefore=0, spaceAfter=6))
+para('AI255TBD Edge AI, Modules 3 and 4: Quantised deployment and hardware analysis', 'Caption')
+table([['Item', 'Details'],
+       ['Team', '08 (Twelve Labs)'],
+       ['Members', 'Dhruv Kumar, Aarush Luthra, Abhinav Vats, Manas Singh Rajput'],
+       ['Board', 'ESP32-S3-DevKitC-1 N16R8 (16 MB flash, 8 MB PSRAM)'],
+       ['Data', 'Six synthetic gestures, 600 training and 120 held-out windows'],
+       ['Repository', 'https://github.com/DHRUVK2024/edge-ai-assignment-3-4']],
+      [86, 400])
 if not all((root / f'results_{name}.json').exists() for name in metrics['models']):
     para('Host experiments complete. Hardware measurements pending.', 'Heading2')
 para('Who did what', 'Heading2')
@@ -95,7 +132,7 @@ page('Tasks 1–2  /  Sensor and float baseline')
 para('The doorbell maps idle, wave, circle, shake, knock and tilt to waiting, ring, message, urgent, knock-knock and do-not-disturb. The goal is to follow one model from float training to integer inference and measure the effect of memory and kernels on the same board.')
 para('Six axes at 50 Hz produce a 100 × 6 window. The synthetic data is transported as little-endian int16 with a CRC-protected frame. The embedded runtime normalises each channel and passes a flattened window through a 600 to 64 to 32 to 6 MLP. Hidden layers use ReLU. The largest score selects the class.')
 para(f'The generator produced {sum(train_counts)} training windows (class counts {train_counts}) and {test_count} held-out windows (class counts {[metrics["labels"].count(i) for i in range(len(train_counts))]}). The notebook verified shape, dtype, balance and byte-for-byte generator reproducibility. Normalisation used only training windows.')
-plot('gestures.png', 490)
+plot('gestures.png', 446)
 answer('Q1. What distinguishes the gestures?',
        'Idle stays near its baseline. A shake has a short burst of roughly ±2–3 g and ±200 degrees/s. A knock has two or three sharp acceleration spikes up to about ±2 g. A wave reaches about ±100 degrees/s, while a circle has smooth oscillations around ±25 degrees/s. In a tilt, gravity moves slowly from the z axis to the y axis with one gyro hump.')
 para(f"The float baseline trained with Adam for 60 epochs, learning rate 0.001, batch size 32, Team 08 seeds and dropout 0.3. It achieved {pct(metrics['float_accuracy'])} on {test_count} held-out windows. The model has {metrics['parameters']:,} parameters and {metrics['float_bytes']:,} weight-and-bias bytes.")
@@ -108,7 +145,7 @@ table([['Bits', 'PTQ', 'QAT', 'Packed W', 'Packed W+B', 'Stored W+B']] +
       [[r['weight_bits'], pct(r['ptq_accuracy']), pct(r['qat_accuracy']),
         r['packed_weight_bytes'], r['packed_with_32bit_bias_bytes'],
         r['stored_weight_bias_bytes']] for r in precision], [45, 56, 56, 78, 86, 92])
-plot('ptq_vs_qat.png', 225)
+plot('ptq_vs_qat.png', 340)
 answer('Q2. What do scale and zero point mean?',
        'Scale is the real step size. Zero point is the integer code for real zero. Symmetric weights use an equal positive and negative range around zero. ReLU outputs are nonnegative, so an asymmetric signed encoding could map zero to the lowest code and use almost twice as many activation levels.')
 answer('Q3. Why bias in int32 product units?',
@@ -213,7 +250,7 @@ for name in hardware:
     rows.append([name,best_row['bits'],best_row['stored_bytes'],best_row['theoretical_weight_packed_bytes_plus_bias'],
                  pct(best_row['accuracy']),f"{float(best_row['warm_us']):,.0f}",best_row['placement']+' / '+best_row['kernel']])
 table(rows,[50,32,62,62,65,55,130])
-plot('verdict.png', 245)
+plot('verdict.png', 340)
 answer('Q12. How would you pack 2-bit weights?',
        'Assign two-bit codes to minus one, zero and plus one. Put four codes in each byte. Inference could unpack a row with shifts and masks or use a kernel that reads packed weights directly. Unpacking adds instructions and possibly scratch memory, so benchmark the latency and energy effects.')
 if len(hardware) == len(metrics['models']):
@@ -283,19 +320,48 @@ for ref in [
 
 page('LLM log')
 para('We used Codex. This log records what we asked, what the assistant said, and how we checked it. Quoted text comes from the available conversation. Other entries summarise the exchange or the observed troubleshooting.')
+def log_table(headings, rows):
+    cell_style = style['Normal'].clone('LogCell', fontSize=9, leading=11)
+    table([headings] + [[Paragraph(escape(cell), cell_style) for cell in row] for row in rows],
+          [133, 160, 193])
+
 section('Forecasts recorded before measuring')
-para('“Before measuring, record an LLM prediction of how accuracy may change as precision decreases.” 8-bit PTQ should stay close to float. The largest loss should occur at 2 bits, where the quantiser uses three weight codes. PTQ2 scored 44.2%. The forecast missed the non-monotonic pattern at intermediate precisions. PTQ4 scored 97.5% and PTQ8 scored 95.8%, a two-window gap on this test set.')
-para('Predict placement and kernel results for Tasks 7 and 8. SRAM should be less sensitive to cache state. The assistant expected a larger cold penalty in flash and PSRAM and faster SIMD hidden layers. PTQ8 SIMD ran 5.12× faster than plain C in SRAM when warm. The float plain C cold penalty was only 3.62 µs in flash and 0.96 µs in PSRAM. Warm placement had a much larger effect. The 32 KiB cache is smaller than either weight payload, which limits possible reuse. We measured latency.')
+log_table(['Asked', 'LLM said', 'What we measured'], [
+    ('“Before measuring, record an LLM prediction of how accuracy may change as precision decreases.”',
+     '8-bit PTQ should stay close to float. The largest loss should occur at 2 bits because the quantiser uses three weight codes.',
+     'PTQ2 scored 44.2%. The forecast missed the non-monotonic pattern. PTQ4 scored 97.5% and PTQ8 scored 95.8%, a difference of two windows.'),
+    ('Predict placement and kernel results for Tasks 7 and 8.',
+     'SRAM should be less sensitive to cache state. Flash and PSRAM should have a larger cold penalty. SIMD should speed up the quantised hidden layers.',
+     'PTQ8 SIMD was 5.12× faster than plain C in SRAM when warm. Float plain C slowed by only 3.62 µs in flash and 0.96 µs in PSRAM when cold. Warm placement mattered more. The 32 KiB cache is smaller than both weight payloads. We did not count cache misses.'),
+])
+
 section('Questions and answers')
-para('Explain the straight-through estimator. The forward value of x + (q - x).detach() is q, up to floating-point arithmetic. The detached term contributes zero derivative, leaving a derivative of one for x. The notebook gradient test confirmed this.')
-para('“what is tis deployment recommendation that u are givjng here ?” The recommendation balances inference speed against accuracy with a one-window tolerance. The saved runs select PTQ8 in SRAM with SIMD, 116/120 correct and a 640.6 µs mean cold latency on the slower of two runs.')
+log_table(['Asked', 'LLM said', 'How we checked'], [
+    ('Explain the straight-through estimator.',
+     'The forward value of x + (q - x).detach() is q, up to floating-point arithmetic. The detached term contributes zero derivative, leaving a derivative of one for x.',
+     'The notebook gradient test confirmed this.'),
+    ('“what is tis deployment recommendation that u are givjng here ?”',
+     'Balance inference speed and accuracy using a one-window tolerance.',
+     'The saved runs select PTQ8 in SRAM with SIMD, with 116/120 correct and a mean cold latency of 640.6 µs on the slower repeat.'),
+])
+
 section('Problems we hit')
-para('Arduino CLI listed no platforms. The CLI searched a sandbox-local Arduino15 directory. Using the existing Arduino15 directory exposed Espressif core 3.3.12.')
-para('Xtensa compiler reported “Illegal System DLL Relocation”. Both compiler executables failed to start in the managed shell. The physical builds and uploads completed from ordinary PowerShell.')
-para('Windows denied serial access at 921600 baud. The failure persisted in the managed shell after closing serial apps and reconnecting. The port opened in ordinary PowerShell.')
-para('PSRAM read as zero. OPI PSRAM was disabled. The probe passed after enabling OPI PSRAM and uploading the rebuilt demo.')
-para('STREAM returned a summary before prediction zero. A 1,213-byte frame exceeded the 256-byte CDC receive queue. Codex suggested pacing writes in 64-byte chunks. The host test verified the same frame bytes and the physical retry finished. The fix is in board_link.py.')
-para('Dependencies failed to install. Network access was restricted. After network access was enabled, the CPU PyTorch wheel installed.')
+log_table(['Problem', 'What we found', 'Outcome'], [
+    ('Arduino CLI listed no platforms.', 'It searched a sandbox-local Arduino15 directory.',
+     'Using the existing Arduino15 directory exposed Espressif core 3.3.12.'),
+    ('Xtensa compiler reported “Illegal System DLL Relocation”.',
+     'Both compiler executables failed to start in the managed shell.', 'The builds and uploads completed from ordinary PowerShell.'),
+    ('Windows denied serial access at 921600 baud.',
+     'The failure persisted in the managed shell after closing serial apps and reconnecting.', 'The port opened in ordinary PowerShell.'),
+    ('PSRAM read as zero.', 'OPI PSRAM was disabled.',
+     'The probe passed after enabling OPI PSRAM and uploading the rebuilt demo.'),
+    ('STREAM returned a summary before prediction zero.',
+     'A 1,213-byte frame exceeded the 256-byte CDC receive queue. Codex suggested pacing 64-byte chunks.',
+     'The host test verified identical frame bytes and the physical retry finished. The fix is in board_link.py.'),
+    ('Dependencies failed to install.', 'Network access was restricted.',
+     'The CPU PyTorch wheel installed after network access was enabled.'),
+])
+
 section('Final audit')
 para('The saved evidence includes eight board runs and 120 timing rows. Host and board plain C agreed on all 120 predictions in every run.')
 section('Where the assistant was wrong or needed checking')
@@ -304,12 +370,10 @@ para('2. The forecast overstated the flash and PSRAM cold-cache penalties. The m
 para('3. The assistant predicted that opening the sketch via PowerShell would launch Arduino IDE. The user reported that it did not open. The board query then confirmed PTQ2 was already installed.')
 
 def footer(canvas, doc):
-    canvas.setFillColor(teal)
-    canvas.rect(48, 38, 497, 0.8, stroke=0, fill=1)
-    canvas.setFont('Helvetica', 9)
-    canvas.setFillColor(navy)
-    canvas.drawString(48, 23, 'TEAM 08  /  THE DOORBELL THAT READS YOUR HAND')
-    canvas.drawRightString(546, 23, str(doc.page))
+    canvas.setFont(regular, 9)
+    canvas.setFillColor(colors.black)
+    canvas.drawCentredString(letter[0] / 2, 31, str(doc.page))
+
 
 explanations = {
     'quantise_tensor': ['Define the symmetric positive bound.', 'Measure the largest absolute weight.',
@@ -356,8 +420,8 @@ for cell in nb['cells']:
         for i, explanation in enumerate(explanations[node.name], 1):
             para(f'{i:02d}  {explanation}')
 
-doc = SimpleDocTemplate(str(root / 'Team08_Report.pdf'), pagesize=(595.28, 841.89),
-                        topMargin=46, bottomMargin=52, leftMargin=48, rightMargin=48)
+doc = SimpleDocTemplate(str(root / 'TEAM08_REPORT.pdf'), pagesize=letter,
+                        topMargin=36, bottomMargin=48, leftMargin=57, rightMargin=57)
 doc.build(story, onFirstPage=footer, onLaterPages=footer)
 
 

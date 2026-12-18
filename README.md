@@ -10,7 +10,7 @@ A laptop streams synthetic six-axis motion windows over native USB to an ESP32-S
 
 | What | Where |
 | --- | --- |
-| Final report, Q1–Q13, LLM log and team contributions | [Team08_Report.pdf](Team08_Report.pdf) |
+| Final report, Q1–Q13, LLM log and team contributions | [TEAM08_REPORT.pdf](TEAM08_REPORT.pdf) |
 | Executed notebook, training and quantisation | [doorbell_gesture.ipynb](doorbell_gesture.ipynb) |
 | Trained model exports | [Float](model_float.npz) · [PTQ8](model_ptq8.npz) · [PTQ2](model_ptq2.npz) · [QAT2](model_qat2.npz) |
 | Primary board results | [Float](results_float.json) · [PTQ8](results_ptq8.json) · [PTQ2](results_ptq2.json) · [QAT2](results_qat2.json) |
